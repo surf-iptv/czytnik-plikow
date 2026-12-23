@@ -16,14 +16,17 @@ let needsPassword = false;
 let fitMode = 'width';   // 'width' | 'page' | null (własne powiększenie)
 
 UI.bar({
-  actions: [{ icon: 'search', label: 'Szukaj', onClick: () => openFind() }],
+  actions: [
+    { icon: 'rotateLeft', label: 'Obróć w lewo', onClick: () => rotate(-90) },
+    { icon: 'rotateRight', label: 'Obróć w prawo', onClick: () => rotate(90) },
+    { icon: 'search', label: 'Szukaj', onClick: () => openFind() },
+  ],
   menu: () => {
     const items = [{ icon: 'goto', label: 'Przejdź do strony…', onClick: gotoPage }];
     if (outline && outline.length) items.push({ icon: 'toc', label: 'Spis treści', onClick: showOutline });
     items.push(
       { icon: 'fit', label: 'Dopasuj do szerokości', checked: fitMode === 'width', onClick: () => setFit('width') },
-      { icon: 'page', label: 'Cała strona', checked: fitMode === 'page', onClick: () => setFit('page') },
-      { icon: 'wrap', label: 'Obróć', onClick: () => { viewer.pagesRotation = (viewer.pagesRotation + 90) % 360; if (fitMode) setFit(fitMode); } });
+      { icon: 'page', label: 'Cała strona', checked: fitMode === 'page', onClick: () => setFit('page') });
     return items;
   },
 });
@@ -53,6 +56,13 @@ function fitScale(mode) {
 function setFit(mode) {
   fitMode = mode;
   viewer.currentScale = fitScale(mode);
+}
+
+/** Obraca wszystkie strony o 90° (w prawo: 90, w lewo: -90); obrót obejmuje też wydruk. */
+function rotate(delta) {
+  if (!pdfDoc) return;
+  viewer.pagesRotation = (viewer.pagesRotation + delta + 360) % 360;
+  if (fitMode) setFit(fitMode);
 }
 
 function showBadge() {
@@ -183,11 +193,15 @@ function setupGestures() {
 
 /**
  * Zwykły PDF drukuje się jako oryginalny plik (pełna jakość). Systemowy podgląd wydruku nie zna
- * hasła ani danych wpisanych w pola formularza – wtedy zapisujemy obrazy stron do tymczasowego PDF.
+ * hasła, obrotu ustawionego w czytniku ani danych wpisanych w pola formularza – wtedy zapisujemy obrazy stron do tymczasowego PDF.
  */
 async function printPdf() {
   const filled = pdfDoc.annotationStorage.size > 0;
-  if (!needsPassword && !filled) return { original: true, pages: pdfDoc.numPages };
+  const turn = viewer.pagesRotation;
+  const viewport = (page, scale) => page.getViewport({ scale, rotation: (page.rotate + turn) % 360 });
+  const first = viewport(await pdfDoc.getPage(1), 1);
+  const landscape = first.width > first.height;
+  if (!needsPassword && !filled && !turn) return { original: true, pages: pdfDoc.numPages, landscape };
   if (pdfDoc.isPureXfa) {
     UI.dialog({ title: 'Drukowanie', body: 'Tego formularza (XFA) nie da się tu wydrukować z wpisanymi danymi. Otwórz go w innej aplikacji.' });
     return null;
@@ -198,24 +212,22 @@ async function printPdf() {
   if (n > MAX) {
     const ok = await new Promise((resolve) => UI.dialog({
       title: 'Długi dokument', onClose: (v) => resolve(v === true),
-      body: `Ten PDF ma hasło albo wypełnione pola, więc strony trzeba zamienić na obrazy. Wydrukowanych zostanie pierwszych ${MAX} z ${n} stron.`,
+      body: `Ten PDF jest obrócony, ma hasło albo wypełnione pola, więc strony trzeba zamienić na obrazy. Wydrukowanych zostanie pierwszych ${MAX} z ${n} stron.`,
       buttons: [{ label: 'Anuluj', value: false }, { label: 'Dalej', primary: true, value: true }],
     }));
     if (!ok) return null;
     count = MAX;
   }
-  let landscape = false;
   const annots = pdfDoc.annotationStorage.print;
   const out = UI.printFile();
   try {
     const pdf = new ImagePdf((chunk) => out.write(chunk));
     for (let i = 1; i <= count; i++) {
       const page = await pdfDoc.getPage(i);
-      const base = page.getViewport({ scale: 1 });
-      if (i === 1) landscape = base.width > base.height;
+      const base = viewport(page, 1);
       // 200 dpi na A4; bardzo duże formaty ograniczone, żeby nie zabrakło pamięci
       const scale = Math.min(200 / 72, 2400 / Math.max(base.width, base.height));
-      const vp = page.getViewport({ scale });
+      const vp = viewport(page, scale);
       const c = document.createElement('canvas');
       c.width = Math.round(vp.width);
       c.height = Math.round(vp.height);
