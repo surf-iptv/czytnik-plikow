@@ -36,6 +36,7 @@ const ICONS = {
   warn: 'M1 21h22L12 2 1 21zm12-3h-2v-2h2v2zm0-4h-2v-4h2v4z',
   attach: 'M16.5 6v11.5c0 2.21-1.79 4-4 4s-4-1.79-4-4V5a2.5 2.5 0 0 1 5 0v10.5c0 .55-.45 1-1 1s-1-.45-1-1V6H10v9.5a2.5 2.5 0 0 0 5 0V5c0-2.21-1.79-4-4-4S7 2.79 7 5v12.5c0 3.04 2.46 5.5 5.5 5.5s5.5-2.46 5.5-5.5V6h-1.5z',
   sign: 'M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a.996.996 0 0 0 0-1.41l-2.34-2.34a.996.996 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z',
+  print: 'M19 8H5c-1.66 0-3 1.34-3 3v6h4v4h12v-4h4v-6c0-1.66-1.34-3-3-3zm-3 11H8v-5h8v5zm3-7c-.55 0-1-.45-1-1s.45-1 1-1 1 .45 1 1-.45 1-1 1zm-1-9H6v4h12V3z',
   chart: 'M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zM9 17H7v-7h2v7zm4 0h-2V7h2v10zm4 0h-2v-4h2v4z',
 };
 
@@ -116,6 +117,7 @@ const UI = {
     const items = [...own];
     if (FILE.src) {
       if (items.length) items.push('-');
+      if (UI.printer) items.push({ icon: 'print', label: 'Drukuj…', onClick: () => UI.print() });
       items.push({ icon: 'share', label: 'Udostępnij', onClick: () => UI.share() });
       items.push({ icon: 'openWith', label: 'Otwórz w innej aplikacji', onClick: () => UI.openWith() });
       items.push({ icon: 'info', label: 'Informacje o pliku', onClick: () => UI.fileInfo() });
@@ -138,6 +140,66 @@ const UI = {
 
   share() { Bridge ? Bridge.share() : UI.toast('Udostępnianie działa w aplikacji'); },
   openWith() { Bridge ? Bridge.openWith() : UI.toast('Działa w aplikacji'); },
+
+  /* ---------- drukowanie ---------- */
+  /**
+   * Ustawiane przez przeglądarkę formatu, gdy plik jest gotowy do druku. Funkcja przygotowuje stronę
+   * i zwraca: { original: true, pages } – drukowany jest oryginalny plik PDF, albo
+   * { landscape, margins: [góra, prawo, dół, lewo] w mm, after } – drukowana jest ta strona
+   * (wygląd z @media print). null = rezygnacja.
+   */
+  printer: null,
+  printAfter: null,
+  printBusy: false,
+  async print() {
+    if (!this.printer || this.printBusy) return;
+    this.printBusy = true;
+    let opts = null;
+    try {
+      UI.loading('Przygotowuję do druku…');
+      await new Promise((r) => setTimeout(r, 40));
+      opts = await this.printer();
+    } catch (e) {
+      console.error(e);
+      UI.toast('Nie udało się przygotować wydruku', 3500);
+    }
+    UI.done();
+    if (!opts) { UI.printDone(); return; }
+    this.printAfter = opts.after || null;
+    await new Promise((r) => setTimeout(r, 60));
+    if (!Bridge || !Bridge.print) { window.print(); UI.printDone(); return; }
+    Bridge.print(JSON.stringify({
+      original: !!opts.original, pages: opts.pages || 0,
+      landscape: !!opts.landscape, margins: opts.margins || [12, 12, 12, 12],
+    }));
+  },
+  /** Koniec druku (także anulowanie) – wołane też z części Android. */
+  printDone() {
+    const f = this.printAfter;
+    this.printAfter = null;
+    this.printBusy = false;
+    const root = document.getElementById('printRoot');
+    if (root) {
+      root.querySelectorAll('img').forEach((i) => URL.revokeObjectURL(i.src));
+      root.remove();
+    }
+    document.body.classList.remove('print-root');
+    if (f) f();
+  },
+  /** Obszar druku A4 w pikselach CSS (96 na cal) po odjęciu marginesów w mm. */
+  printArea(landscape, [t, r, b, l]) {
+    const mm = 96 / 25.4;
+    const w = landscape ? 297 : 210, hh = landscape ? 210 : 297;
+    return { w: (w - l - r) * mm, h: (hh - t - b) * mm };
+  },
+  /** Drukowanie samych obrazów (każdy na osobnej kartce) zamiast treści strony. */
+  async printImages(blobs) {
+    const root = h('div', { id: 'printRoot' });
+    for (const b of blobs) root.append(h('div', { class: 'pr-page' }, h('img', { src: URL.createObjectURL(b), alt: '' })));
+    document.body.append(root);
+    document.body.classList.add('print-root');
+    for (const i of root.querySelectorAll('img')) await i.decode();
+  },
 
   fileInfo(extra = []) {
     let info = { name: FILE.name, size: FILE.size };
@@ -616,3 +678,4 @@ class ZoomPane {
 }
 
 window.onChildFailed = () => UI.done();
+window.onPrintFinished = () => UI.printDone();

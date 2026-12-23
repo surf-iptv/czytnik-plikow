@@ -50,6 +50,12 @@ const SafeHtml = {
     a { color: #2563eb; }
     mark.hit { background: #ffe066; color: inherit; border-radius: 2px; }
     mark.hit.cur { background: #ff9f1a; }
+    @media print {
+      .content { padding: 0 !important; }
+      tr, img { break-inside: avoid; }
+      h1, h2, h3, h4 { break-after: avoid; }
+      mark.hit, mark.hit.cur { background: none; }
+    }
   `,
 
   /** Wstawia oczyszczony HTML do elementu-gospodarza (shadow DOM). Zwraca korzeń do szukania. */

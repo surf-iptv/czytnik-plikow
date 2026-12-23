@@ -31,6 +31,14 @@
   .note { margin: 10px 2px 0; font-size: 13px; color: var(--muted); }
   .bodybox { margin-top: 10px; border-radius: 16px; overflow: hidden; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .08); }
   .plain { margin: 0; padding: 14px; white-space: pre-wrap; overflow-wrap: anywhere; font: 15px/1.5 Roboto, sans-serif; color: #1c2333; }
+  @media print {
+    .mail { padding: 0; }
+    .head, .bodybox { box-shadow: none; border-radius: 0; overflow: visible; }
+    .head { padding: 0 0 10px; border-bottom: 1px solid var(--border); }
+    .avatar { display: none; }
+    .atts { flex-wrap: wrap; overflow: visible; }
+    .plain { padding: 0; }
+  }
 </style>
 </head>
 <body>

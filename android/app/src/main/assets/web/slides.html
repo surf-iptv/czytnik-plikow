@@ -31,6 +31,15 @@
   .show { position: fixed; inset: 0; z-index: 95; background: #000; display: flex; align-items: center; justify-content: center; }
   .show .slide { box-shadow: none; }
   .show .cnt { position: absolute; bottom: 10px; right: 14px; color: #aaa; font: 13px sans-serif; }
+  /* druk: jeden slajd na kartce */
+  @media print {
+    .deck { padding: 0; width: auto; min-width: 0; }
+    .sw { margin: 0 auto; break-inside: avoid; }
+    .sw + .sw { break-before: page; }
+    .sw .num, .notes { display: none; }
+    .sw.hid .slide { opacity: 1; }
+    .slide { box-shadow: none; }
+  }
 </style>
 </head>
 <body>

@@ -61,6 +61,7 @@
     try {
       raw = await UI.fetchFile();
       show();
+      UI.printer = () => ({ margins: [15, 15, 15, 15] });
       UI.done();
     } catch (e) {
       UI.fail('Nie udało się otworzyć pliku', String(e && e.message || e));

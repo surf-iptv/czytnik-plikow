@@ -28,6 +28,7 @@
     UI.done();
     layout();
     UI.setSub(`${img.naturalWidth} × ${img.naturalHeight} px`);
+    UI.printer = () => ({ landscape: img.naturalWidth > img.naturalHeight, margins: [8, 8, 8, 8] });
   };
   img.onerror = () => UI.fail('Nie udało się wyświetlić obrazu', 'Format obrazu nie jest obsługiwany albo plik jest uszkodzony.');
   window.addEventListener('resize', layout);

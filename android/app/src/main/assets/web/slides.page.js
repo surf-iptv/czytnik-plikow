@@ -116,6 +116,12 @@
       zp.setZoom(fit(), 0, 0);
       UI.done();
       UI.setSub(`${isOdp ? 'Prezentacja ODP' : 'Prezentacja PowerPoint'} · ${P.slides.length} ${plPlural(P.slides.length, 'slajd', 'slajdy', 'slajdów')}`, gotoSlide);
+      UI.printer = () => {
+        const landscape = P.width >= P.height, margins = [8, 8, 8, 8];
+        const a = UI.printArea(landscape, margins);
+        main.style.setProperty('--print-zoom', (Math.min(a.w / P.width, a.h / P.height) * 0.985).toFixed(4));
+        return { landscape, margins };
+      };
       UI.extraInfo = () => [['Slajdy', String(P.slides.length)], ['Rozmiar slajdu', `${Math.round(P.width)} × ${Math.round(P.height)} px`]];
     } catch (e) {
       console.error(e);

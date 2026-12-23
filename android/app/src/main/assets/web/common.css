@@ -183,3 +183,27 @@ button { font: inherit; color: inherit; }
 /* podświetlenie wyników szukania we własnych przeglądarkach */
 mark.hit { background: #ffe066; color: inherit; border-radius: 2px; }
 mark.hit.cur { background: #ff9f1a; }
+
+/* ---------- drukowanie ---------- */
+#printRoot { display: none; }
+@media print {
+  :root {
+    --bg: #fff; --card: #fff; --text: #1c2333; --muted: #5b6475; --border: #cfd5df;
+    --accent-soft: rgba(59, 130, 246, .12);
+    color-scheme: light;
+  }
+  * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  html, body { height: auto !important; background: #fff !important; }
+  .bar, .state, .scrim, .menu, .dialog, .toast { display: none !important; }
+  .main { position: static !important; overflow: visible !important; height: auto !important; background: #fff !important; }
+  .main > * { zoom: var(--print-zoom, 1) !important; transform: none !important; }
+  mark.hit, mark.hit.cur { background: none; }
+  tr, img { break-inside: avoid; }
+  h1, h2, h3, h4 { break-after: avoid; }
+
+  body.print-root > :not(#printRoot) { display: none !important; }
+  body.print-root > #printRoot { display: block; }
+  .pr-page { text-align: center; break-inside: avoid; }
+  .pr-page + .pr-page { break-before: page; }
+  .pr-page img { display: block; margin: 0 auto; max-width: 100%; max-height: 99vh; }
+}

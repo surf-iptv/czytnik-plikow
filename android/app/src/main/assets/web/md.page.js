@@ -21,6 +21,7 @@
     th { background: #f2f4f8; }
     hr { border: 0; border-top: 1px solid #e3e7ee; margin: 1.5em 0; }
     li > input[type=checkbox] { margin-right: .4em; }
+    @media print { .content { max-width: none; } pre { white-space: pre-wrap; } table { display: table; } }
   `;
   let raw = null, enc = null, showSource = false, search = null, finder = null, title = '';
   const zp = new ZoomPane(main, box, { min: 0.5, max: 4, fit: () => 1 });
@@ -85,6 +86,7 @@
     try {
       raw = await UI.fetchFile();
       render();
+      UI.printer = () => ({ margins: [15, 15, 15, 15] });
       UI.done();
     } catch (e) {
       console.error(e);

@@ -3,7 +3,7 @@
 Prosta aplikacja na Androida do **przeglądania** dokumentów – działa bez internetu,
 pliki nie są nigdzie wysyłane.
 
-**Pobierz APK:** https://github.com/zooolw-sudo/czytnik-plikow/releases/latest/download/czytnik-plikow.apk
+**Pobierz APK:** https://github.com/surf-iptv/czytnik-plikow/releases/latest/download/czytnik-plikow.apk
 (Android 8.0 lub nowszy; każda zmiana w gałęzi `main` buduje nową wersję automatycznie).
 
 ## Co otwiera
@@ -34,6 +34,9 @@ Nieobsługiwane (z jasnym komunikatem i przyciskiem „Otwórz w innej aplikacji
 - **Otwórz plik** – wybór pliku z telefonu, Dysku Google, Pobranych itd.
 - **Otwórz za pomocą → Czytnik plików** – prosto z Gmaila, menedżera plików, WhatsAppa.
 - **Ostatnio otwierane** – lista na ekranie startowym. Pliki otwarte z innych aplikacji są zapamiętywane jako kopia (dostęp do oryginału wygasa), większe niż 150 MB – nie.
+- **Drukowanie** – menu **⋮ → Drukuj…**: drukarka albo „Zapisz jako PDF”. PDF drukuje się jako oryginał,
+  dokumenty z podziałem na kartki, arkusz dopasowany do szerokości strony (bieżąca zakładka), slajdy po jednym
+  na kartce, rysunek DXF w całości na jednej stronie (bez zachowania skali). ZIP – po otwarciu pliku z archiwum.
 - Menu **⋮**: udostępnij, otwórz w innej aplikacji (np. do edycji), informacje o pliku.
 
 ## Budowa

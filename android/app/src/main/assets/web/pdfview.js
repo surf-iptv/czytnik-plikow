@@ -12,6 +12,7 @@ const viewerEl = document.getElementById('viewer');
 const badge = document.getElementById('pageBadge');
 
 let viewer, eventBus, linkService, pdfDoc, outline = null, finder = null;
+let needsPassword = false;
 let fitMode = 'width';   // 'width' | 'page' | null (własne powiększenie)
 
 UI.bar({
@@ -180,6 +181,56 @@ function setupGestures() {
   }, { passive: false });
 }
 
+/**
+ * Zwykły PDF drukuje się jako oryginalny plik (pełna jakość). Systemowy podgląd wydruku nie zna
+ * hasła ani danych wpisanych w pola formularza – wtedy drukujemy obrazy stron.
+ */
+async function printPdf() {
+  const filled = pdfDoc.annotationStorage.size > 0;
+  if (!needsPassword && !filled) return { original: true, pages: pdfDoc.numPages };
+  if (pdfDoc.isPureXfa) {
+    UI.dialog({ title: 'Drukowanie', body: 'Tego formularza (XFA) nie da się tu wydrukować z wpisanymi danymi. Otwórz go w innej aplikacji.' });
+    return null;
+  }
+  const n = pdfDoc.numPages;
+  const MAX = 100;
+  let count = n;
+  if (n > MAX) {
+    const ok = await new Promise((resolve) => UI.dialog({
+      title: 'Długi dokument', onClose: (v) => resolve(v === true),
+      body: `Ten PDF ma hasło albo wypełnione pola, więc strony trzeba zamienić na obrazy. Wydrukowanych zostanie pierwszych ${MAX} z ${n} stron.`,
+      buttons: [{ label: 'Anuluj', value: false }, { label: 'Dalej', primary: true, value: true }],
+    }));
+    if (!ok) return null;
+    count = MAX;
+  }
+  const blobs = [];
+  let landscape = false;
+  const annots = pdfDoc.annotationStorage.print;
+  for (let i = 1; i <= count; i++) {
+    const page = await pdfDoc.getPage(i);
+    const base = page.getViewport({ scale: 1 });
+    if (i === 1) landscape = base.width > base.height;
+    // 200 dpi na A4; bardzo duże formaty ograniczone, żeby nie zabrakło pamięci
+    const scale = Math.min(200 / 72, 2400 / Math.max(base.width, base.height));
+    const vp = page.getViewport({ scale });
+    const c = document.createElement('canvas');
+    c.width = Math.round(vp.width);
+    c.height = Math.round(vp.height);
+    await page.render({
+      canvas: c, viewport: vp, intent: 'print', background: '#fff',
+      annotationMode: pdfjsLib.AnnotationMode.ENABLE_STORAGE, printAnnotationStorage: annots,
+    }).promise;
+    const b = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.92));
+    c.width = c.height = 0;
+    if (!b) throw new Error('Brak pamięci');
+    blobs.push(b);
+    UI.progress(i / count);
+  }
+  await UI.printImages(blobs);
+  return { landscape, margins: [0, 0, 0, 0] };
+}
+
 async function main() {
   const { PDFViewer, EventBus, PDFLinkService, PDFFindController, LinkTarget } = await import('./lib/pdfjs/pdf_viewer.mjs');
   await makeWorker();
@@ -225,6 +276,7 @@ async function main() {
   });
   task.onProgress = ({ loaded, total }) => { if (total) UI.progress(loaded / total); };
   task.onPassword = async (update, reason) => {
+    needsPassword = true;
     const pass = await UI.prompt({
       title: reason === 2 ? 'Nieprawidłowe hasło' : 'Plik chroniony hasłem',
       label: reason === 2 ? 'Spróbuj ponownie:' : 'Ten PDF wymaga hasła do otwarcia.',
@@ -247,6 +299,7 @@ async function main() {
   linkService.setDocument(pdfDoc, null);
   UI.done();
   UI.setSub(`Strona 1 z ${pdfDoc.numPages}`, gotoPage);
+  UI.printer = printPdf;
 
   pdfDoc.getOutline().then((o) => { outline = o; }).catch(() => {});
   let meta = null;

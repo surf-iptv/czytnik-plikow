@@ -73,6 +73,39 @@ const DocView = {
       });
     }
 
+    /**
+     * Gdy każda strona dokumentu mieści się na kartce, drukujemy kartki 1:1. Jeśli podział na strony
+     * nie jest znany (tekst dłuższy niż kartka), treść płynie przez kolejne kartki z marginesami dokumentu.
+     */
+    function printDoc() {
+      const cl = document.body.classList;
+      const after = () => cl.remove('pr-exact', 'pr-flow');
+      const secs = [...el.querySelectorAll('section.docx, .odt-page')];
+      if (mode === 'read' || !secs.length) {
+        cl.add('pr-flow');
+        return { margins: [15, 15, 15, 15], after };
+      }
+      const dims = secs.map((s) => {
+        const cs = getComputedStyle(s);
+        const px = (k) => parseFloat(cs[k]) || 0;
+        // wymiary bez powiększenia ekranowego
+        return { w: s.offsetWidth, h: s.offsetHeight, page: px('minHeight'), pad: [px('paddingTop'), px('paddingRight'), px('paddingBottom'), px('paddingLeft')] };
+      });
+      const landscape = dims[0].page > 0 && dims[0].w > dims[0].page;
+      if (dims.every((d) => d.page && d.h <= d.page * 1.02)) {
+        const a = UI.printArea(landscape, [0, 0, 0, 0]);
+        secs.forEach((s, i) => {
+          s.style.setProperty('--sec-zoom', Math.min(1, a.w / dims[i].w, a.h / dims[i].h).toFixed(4));
+          s.style.setProperty('--sec-h', Math.floor(dims[i].page - 4) + 'px');
+        });
+        cl.add('pr-exact');
+        return { landscape, margins: [0, 0, 0, 0], after };
+      }
+      cl.add('pr-flow');
+      const mm = (v) => Math.round(Math.min(35, Math.max(10, v * 25.4 / 96)));
+      return { landscape, margins: dims[0].pad.map(mm), after };
+    }
+
     window.addEventListener('resize', () => {
       if (!data) return;
       const rel = zp.zoom / lastFit;
@@ -89,6 +122,7 @@ const DocView = {
         UI.loading('Układam strony…');
         await new Promise((r) => setTimeout(r, 20));
         await draw();
+        UI.printer = printDoc;
         UI.done();
       } catch (e) {
         console.error(e);

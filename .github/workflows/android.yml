@@ -3,13 +3,15 @@ name: Android APK
 on:
   push:
     branches: [main]
+  pull_request:
   workflow_dispatch:
 
+# Budowanie ma tylko odczyt; prawo zapisu dostaje wyłącznie wystawienie wersji z main.
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
-  group: android-apk
+  group: android-apk-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -40,16 +42,30 @@ jobs:
         with:
           name: czytnik-plikow-apk
           path: czytnik-plikow.apk
+          retention-days: 14
 
       # Pakiet dla Google Play (nowe aplikacje w sklepie wymagają AAB zamiast APK)
       - uses: actions/upload-artifact@v4
         with:
           name: czytnik-plikow-aab
           path: czytnik-plikow.aab
+          retention-days: 14
+
+  publish:
+    needs: build
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: czytnik-plikow-apk
 
       - name: Wystaw do pobrania (Releases)
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           gh release delete apk --yes --cleanup-tag || true
           gh release create apk czytnik-plikow.apk \

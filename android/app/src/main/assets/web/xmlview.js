@@ -223,6 +223,18 @@ function load(forcedEnc) {
   }
 }
 
+/** Do druku rozwijamy wszystko, co na ekranie jest zwinięte. */
+UI.printer = () => {
+  if (view === 'doc' && !docAll && XmlDoc.hasLazy) { docAll = true; setView('doc'); }
+  if (view === 'tree' && xmlDoc) { treeAll = true; showTree(); }
+  box.querySelectorAll('details:not([open])').forEach((d) => { d.open = true; });
+  // „Pokaż kolejne” – dociągamy resztę rekordów (z rozsądnym limitem)
+  let more, left = 200;
+  while ((more = box.querySelector('.xd-more, .more')) && left-- > 0) more.click();
+  if (more) UI.toast('Plik jest bardzo duży – wydruk obejmie tylko jego część.', 4500);
+  return { margins: [12, 12, 12, 12] };
+};
+
 UI.extraInfo = () => (special ? special.info() : []);
 
 (async () => {

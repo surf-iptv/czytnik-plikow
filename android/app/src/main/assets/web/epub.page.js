@@ -20,6 +20,13 @@
     a { color: ${dark ? '#8fb4ff' : '#2b5fc4'}; }
     p { margin: 0 0 .7em; }
     ${dark ? '* { color: inherit !important; background-color: transparent !important; }' : ''}
+    @media print {
+      :host { color: #000; font-size: 11.5pt; line-height: 1.45; }
+      .content { max-width: none; }
+      section.ch { content-visibility: visible; contain-intrinsic-size: none; }
+      section.ch + section.ch { border-top: 0; margin-top: 0; padding-top: 0; break-before: page; }
+      a { color: inherit; }
+    }
   `;
 
   const dirOf = (p) => (p.includes('/') ? p.slice(0, p.lastIndexOf('/') + 1) : '');
@@ -262,6 +269,7 @@
       UI.done();
       UI.setSub([meta.authors[0], `${spine.length} ${plPlural(spine.length, 'rozdział', 'rozdziały', 'rozdziałów')}`].filter(Boolean).join(' · '), showToc);
       setTimeout(restore, 60);
+      UI.printer = () => ({ margins: [18, 18, 18, 18] });
     } catch (e) {
       console.error(e);
       if (String(e.message) === 'DRM') UI.fail('E-book zabezpieczony (DRM)', 'Ta książka jest zaszyfrowana przez sklep i otworzysz ją tylko w aplikacji sklepu lub czytnika, w którym ją kupiono.', { icon: 'lock' });

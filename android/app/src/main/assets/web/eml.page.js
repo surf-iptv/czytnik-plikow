@@ -137,6 +137,7 @@
       msg = Mime.parse(buf);
       info = Mime.analyse(msg);
       render();
+      UI.printer = () => ({ margins: [15, 15, 15, 15] });
       UI.done();
     } catch (e) {
       console.error(e);
