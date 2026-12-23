@@ -150,7 +150,7 @@ function setupGestures() {
     const m = mid(a, b);
     const target = Math.min(10, Math.max(0.2, pinch.s0 * dist(a, b) / pinch.d0));
     const factor = target / viewer.currentScale;
-    const pan = [pinch.m[0] - m[0], pinch.m[1] - m[1]];
+    const pan = [m[0] - pinch.m[0], m[1] - pinch.m[1]]; // treść idzie za palcami
     pinch.m = m;
     if (Math.abs(factor - 1) > 0.01) {
       viewer.updateScale({ drawingDelay: 350, scaleFactor: factor, origin: m, pan });
