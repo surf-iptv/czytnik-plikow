@@ -12,6 +12,7 @@ const viewerEl = document.getElementById('viewer');
 const badge = document.getElementById('pageBadge');
 
 let viewer, eventBus, linkService, pdfDoc, outline = null, finder = null;
+let needsPassword = false;
 let fitMode = 'width';   // 'width' | 'page' | null (własne powiększenie)
 
 UI.bar({
@@ -180,6 +181,105 @@ function setupGestures() {
   }, { passive: false });
 }
 
+/**
+ * Zwykły PDF drukuje się jako oryginalny plik (pełna jakość). Systemowy podgląd wydruku nie zna
+ * hasła ani danych wpisanych w pola formularza – wtedy zapisujemy obrazy stron do tymczasowego PDF.
+ */
+async function printPdf() {
+  const filled = pdfDoc.annotationStorage.size > 0;
+  if (!needsPassword && !filled) return { original: true, pages: pdfDoc.numPages };
+  if (pdfDoc.isPureXfa) {
+    UI.dialog({ title: 'Drukowanie', body: 'Tego formularza (XFA) nie da się tu wydrukować z wpisanymi danymi. Otwórz go w innej aplikacji.' });
+    return null;
+  }
+  const n = pdfDoc.numPages;
+  const MAX = 100;
+  let count = n;
+  if (n > MAX) {
+    const ok = await new Promise((resolve) => UI.dialog({
+      title: 'Długi dokument', onClose: (v) => resolve(v === true),
+      body: `Ten PDF ma hasło albo wypełnione pola, więc strony trzeba zamienić na obrazy. Wydrukowanych zostanie pierwszych ${MAX} z ${n} stron.`,
+      buttons: [{ label: 'Anuluj', value: false }, { label: 'Dalej', primary: true, value: true }],
+    }));
+    if (!ok) return null;
+    count = MAX;
+  }
+  let landscape = false;
+  const annots = pdfDoc.annotationStorage.print;
+  const out = UI.printFile();
+  try {
+    const pdf = new ImagePdf((chunk) => out.write(chunk));
+    for (let i = 1; i <= count; i++) {
+      const page = await pdfDoc.getPage(i);
+      const base = page.getViewport({ scale: 1 });
+      if (i === 1) landscape = base.width > base.height;
+      // 200 dpi na A4; bardzo duże formaty ograniczone, żeby nie zabrakło pamięci
+      const scale = Math.min(200 / 72, 2400 / Math.max(base.width, base.height));
+      const vp = page.getViewport({ scale });
+      const c = document.createElement('canvas');
+      c.width = Math.round(vp.width);
+      c.height = Math.round(vp.height);
+      await page.render({
+        canvas: c, viewport: vp, intent: 'print', background: '#fff',
+        annotationMode: pdfjsLib.AnnotationMode.ENABLE_STORAGE, printAnnotationStorage: annots,
+      }).promise;
+      const jpeg = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.92));
+      const [w, hgt] = [c.width, c.height];
+      c.width = c.height = 0;
+      if (!jpeg) throw new Error('Brak pamięci');
+      await pdf.addPage(jpeg, w, hgt, base.width, base.height);
+      page.cleanup();
+      UI.progress(i / count);
+    }
+    await pdf.end();
+  } catch (e) {
+    out.abort();
+    throw e;
+  }
+  out.end();
+  return { file: true, pages: count, landscape };
+}
+
+/**
+ * Najprostszy PDF: jeden obraz JPEG na stronę. Każda strona jest od razu oddawana do write(),
+ * więc w pamięci jest najwyżej jedna – niezależnie od długości dokumentu.
+ */
+class ImagePdf {
+  constructor(write) {
+    this.write = write;
+    this.pos = 0;
+    this.offsets = [];
+    this.pages = [];
+    this.started = false;
+  }
+  async put(...parts) {
+    const b = new Blob(parts);
+    this.pos += b.size;
+    await this.write(b);
+  }
+  async obj(n, ...parts) {
+    this.offsets[n] = this.pos;
+    await this.put(`${n} 0 obj\n`, ...parts, '\nendobj\n');
+  }
+  async addPage(jpeg, w, hgt, ptW, ptH) {
+    if (!this.started) { this.started = true; await this.put('%PDF-1.4\n'); }
+    const n = 3 + this.pages.length * 3; // 1 – katalog, 2 – lista stron
+    const [W, H] = [ptW.toFixed(2), ptH.toFixed(2)];
+    const draw = `q ${W} 0 0 ${H} 0 0 cm /I Do Q`;
+    await this.obj(n, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /XObject << /I ${n + 2} 0 R >> >> /Contents ${n + 1} 0 R >>`);
+    await this.obj(n + 1, `<< /Length ${draw.length} >>\nstream\n${draw}\nendstream`);
+    await this.obj(n + 2, `<< /Type /XObject /Subtype /Image /Width ${w} /Height ${hgt} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpeg.size} >>\nstream\n`, jpeg, '\nendstream');
+    this.pages.push(n);
+  }
+  async end() {
+    await this.obj(1, '<< /Type /Catalog /Pages 2 0 R >>');
+    await this.obj(2, `<< /Type /Pages /Count ${this.pages.length} /Kids [${this.pages.map((n) => n + ' 0 R').join(' ')}] >>`);
+    const xref = this.pos, size = this.offsets.length;
+    const rows = this.offsets.slice(1).map((o) => String(o).padStart(10, '0') + ' 00000 n \n').join('');
+    await this.put(`xref\n0 ${size}\n0000000000 65535 f \n${rows}trailer\n<< /Size ${size} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
+  }
+}
+
 async function main() {
   const { PDFViewer, EventBus, PDFLinkService, PDFFindController, LinkTarget } = await import('./lib/pdfjs/pdf_viewer.mjs');
   await makeWorker();
@@ -225,6 +325,7 @@ async function main() {
   });
   task.onProgress = ({ loaded, total }) => { if (total) UI.progress(loaded / total); };
   task.onPassword = async (update, reason) => {
+    needsPassword = true;
     const pass = await UI.prompt({
       title: reason === 2 ? 'Nieprawidłowe hasło' : 'Plik chroniony hasłem',
       label: reason === 2 ? 'Spróbuj ponownie:' : 'Ten PDF wymaga hasła do otwarcia.',
@@ -247,6 +348,7 @@ async function main() {
   linkService.setDocument(pdfDoc, null);
   UI.done();
   UI.setSub(`Strona 1 z ${pdfDoc.numPages}`, gotoPage);
+  UI.printer = printPdf;
 
   pdfDoc.getOutline().then((o) => { outline = o; }).catch(() => {});
   let meta = null;

@@ -62,6 +62,13 @@
   .cellinfo .val { white-space: pre-wrap; word-break: break-word; }
   .cellinfo .f { color: var(--muted); font-family: monospace; font-size: 13px; word-break: break-all; }
   .empty { padding: 40px 20px; text-align: center; color: #778; font-size: 15px; }
+  @media print {
+    .tabs, .cellinfo { display: none !important; }
+    table.grid { width: var(--print-w); border-top: 1px solid #c4cad4; border-left: 1px solid #c4cad4; }
+    table.grid td { border-color: #c4cad4; }
+    table.grid thead, table.grid th, table.grid col:first-child, tr.more, tr.noprint { display: none; }
+    td.hit, td.hit.cur { background: #fff !important; }
+  }
 </style>
 </head>
 <body>

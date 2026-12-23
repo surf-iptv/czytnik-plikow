@@ -18,6 +18,9 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.Parcelable;
+import android.print.PrintAttributes;
+import android.print.PrintDocumentAdapter;
+import android.print.PrintManager;
 import android.provider.DocumentsContract;
 import android.provider.OpenableColumns;
 import android.util.Base64;
@@ -38,6 +41,7 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import java.io.BufferedOutputStream;
 import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.FileInputStream;
@@ -103,6 +107,9 @@ public class MainActivity extends Activity {
     private FileOutputStream childOut;
     private File childFile;
     private String childName, childSource;
+    /** Tymczasowy PDF do druku (obrazy stron) – zapisywany przez stronę, usuwany po druku. */
+    private volatile File printFile;
+    private OutputStream printOut;
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -717,6 +724,68 @@ public class MainActivity extends Activity {
         }
     }
 
+    /**
+     * Systemowe okno drukowania (drukarka albo „Zapisz jako PDF”). PDF idzie do druku jako
+     * oryginalny plik, pozostałe formaty – jako strona z WebView przygotowana do druku.
+     */
+    private void print(String json) {
+        Opened o = current;
+        PrintManager pm = (PrintManager) getSystemService(PRINT_SERVICE);
+        File prepared = printFile;
+        printFile = null;
+        if (o == null || pm == null) {
+            deleteQuietly(prepared);
+            toast("Drukowanie nie jest dostępne na tym urządzeniu");
+            printFinished();
+            return;
+        }
+        try {
+            JSONObject opts = new JSONObject(json);
+            boolean landscape = opts.optBoolean("landscape");
+            PrintAttributes.MediaSize a4 = PrintAttributes.MediaSize.ISO_A4;
+            PrintAttributes.Builder attrs = new PrintAttributes.Builder()
+                    .setMediaSize(landscape ? a4.asLandscape() : a4.asPortrait());
+            String base = o.name.replaceFirst("\\.[A-Za-z0-9]{1,5}$", "");
+            String docName = (base.isEmpty() ? "dokument" : base) + ".pdf";
+            PrintDocumentAdapter adapter;
+            if (opts.optBoolean("original")) {
+                adapter = new Printing.PdfFile(docName, opts.optInt("pages"), () -> openCurrent(o), this::printFinished);
+            } else if (opts.optBoolean("file")) {
+                if (prepared == null) throw new IOException("Brak pliku do druku");
+                adapter = new Printing.PdfFile(docName, opts.optInt("pages"), () -> new FileInputStream(prepared), () -> {
+                    deleteQuietly(prepared);
+                    printFinished();
+                });
+            } else {
+                JSONArray m = opts.getJSONArray("margins");
+                PrintAttributes.Margins margins = new PrintAttributes.Margins(
+                        mils(m.getInt(3)), mils(m.getInt(0)), mils(m.getInt(1)), mils(m.getInt(2)));
+                attrs.setMinMargins(margins);
+                adapter = new Printing.WebPage(web.createPrintDocumentAdapter(docName), margins, this::printFinished);
+            }
+            pm.print(o.name, adapter, attrs.build());
+        } catch (Exception e) {
+            deleteQuietly(prepared);
+            toast("Nie udało się uruchomić drukowania");
+            printFinished();
+        }
+    }
+
+    private static void deleteQuietly(File f) {
+        //noinspection ResultOfMethodCallIgnored
+        if (f != null) f.delete();
+    }
+
+    private static int mils(int mm) {
+        return Math.round(mm / 25.4f * 1000);
+    }
+
+    private void printFinished() {
+        main.post(() -> {
+            if (!isDestroyed()) web.evaluateJavascript("window.onPrintFinished && onPrintFinished()", null);
+        });
+    }
+
     private void openWith() {
         Opened o = current;
         if (o == null) return;
@@ -803,6 +872,63 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void share() {
             main.post(MainActivity.this::share);
+        }
+
+        @JavascriptInterface
+        public void print(String options) {
+            main.post(() -> MainActivity.this.print(options));
+        }
+
+        /** PDF do druku zapisywany przez stronę w kawałkach base64; false = nie udało się. */
+        @JavascriptInterface
+        public boolean printBegin() {
+            printAbort();
+            try {
+                File f = new File(childDir, "druk-" + Recents.newId() + ".pdf");
+                printOut = new BufferedOutputStream(new FileOutputStream(f));
+                printFile = f;
+                return true;
+            } catch (IOException e) {
+                return false;
+            }
+        }
+
+        @JavascriptInterface
+        public boolean printChunk(String b64) {
+            if (printOut == null) return false;
+            try {
+                printOut.write(Base64.decode(b64, Base64.DEFAULT));
+                return true;
+            } catch (Exception e) {
+                printAbort();
+                return false;
+            }
+        }
+
+        @JavascriptInterface
+        public boolean printEnd() {
+            if (printOut == null) return false;
+            try {
+                printOut.close();
+                printOut = null;
+                return true;
+            } catch (IOException e) {
+                printAbort();
+                return false;
+            }
+        }
+
+        @JavascriptInterface
+        public void printAbort() {
+            if (printOut != null) {
+                try {
+                    printOut.close();
+                } catch (IOException ignored) {
+                }
+                printOut = null;
+            }
+            deleteQuietly(printFile);
+            printFile = null;
         }
 
         @JavascriptInterface

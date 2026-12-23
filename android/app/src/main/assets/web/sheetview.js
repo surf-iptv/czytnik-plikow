@@ -371,6 +371,36 @@ UI.extraInfo = () => {
   return rows;
 };
 
+/* ---------- drukowanie bieżącego arkusza ---------- */
+const PRINT_ROWS = 5000;
+async function printSheet() {
+  if (!S) { UI.toast('Ten arkusz jest pusty'); return null; }
+  const total = S.r1 + 1;
+  if (total > PRINT_ROWS) {
+    const ok = await new Promise((resolve) => UI.dialog({
+      title: 'Duży arkusz', onClose: (v) => resolve(v === true),
+      body: `Arkusz ma ${total.toLocaleString('pl-PL')} wierszy. Wydrukowanych zostanie pierwszych ${PRINT_ROWS.toLocaleString('pl-PL')}.`,
+      buttons: [{ label: 'Anuluj', value: false }, { label: 'Dalej', primary: true, value: true }],
+    }));
+    if (!ok) return null;
+  }
+  selectCell(null);
+  const last = Math.min(total, PRINT_ROWS);
+  while (S.done < last) { renderMore(); await new Promise((r) => setTimeout(r, 0)); }
+  const over = [...S.tbody.rows].filter((tr) => !tr.classList.contains('more') && Number(tr.cells[0].textContent) > PRINT_ROWS);
+  over.forEach((tr) => tr.classList.add('noprint'));
+  // szerokość kolumn z danymi (bez kolumny z numerami wierszy) dopasowana do kartki
+  const cols = [...S.tbody.parentNode.querySelectorAll('col')].slice(1);
+  const width = cols.reduce((n, c) => n + parseFloat(c.style.width), 0) + 2;
+  const margins = [10, 10, 10, 10];
+  const landscape = width > UI.printArea(false, margins).w * 1.15;
+  const zoom = Math.min(1, UI.printArea(landscape, margins).w / width);
+  scroller.style.setProperty('--print-zoom', zoom.toFixed(4));
+  scroller.style.setProperty('--print-w', width + 'px');
+  if (zoom < 0.45) UI.toast('Arkusz jest szeroki – wydruk będzie drobny. Pomoże większy papier (A3).', 4500);
+  return { landscape, margins, after: () => over.forEach((tr) => tr.classList.remove('noprint')) };
+}
+
 /* ---------- start ---------- */
 (async () => {
   UI.loading('Otwieranie arkusza…');
@@ -383,6 +413,7 @@ UI.extraInfo = () => {
       wb = XLSX.read(new Uint8Array(raw), { type: 'array', dense: true, cellNF: true, cellStyles: true, cellDates: false });
       showWorkbook();
     }
+    UI.printer = printSheet;
     UI.done();
   } catch (e) {
     console.error(e);

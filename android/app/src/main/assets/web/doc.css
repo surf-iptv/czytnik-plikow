@@ -41,3 +41,19 @@ body.reading .main { background: #fff; }
 @media (prefers-color-scheme: dark) {
   body.reading .main { background: #fff; }
 }
+
+/* ----- drukowanie: kartki 1:1 albo tekst płynący przez kartki ----- */
+@media print {
+  #doc .docx-wrapper, #doc .odt-wrapper { padding: 0 !important; width: auto !important; min-width: 0 !important; background: #fff !important; }
+  #doc .docx-wrapper > section.docx, #doc .odt-page { margin: 0 !important; box-shadow: none !important; border: 0 !important; }
+  body.pr-exact #doc section.docx, body.pr-exact #doc .odt-page {
+    zoom: var(--sec-zoom, 1); min-height: var(--sec-h) !important; break-inside: avoid;
+  }
+  body.pr-exact #doc section.docx + section.docx, body.pr-exact #doc .odt-page + .odt-page { break-before: page; }
+  body.pr-flow #doc section.docx, body.pr-flow #doc .odt-page {
+    display: block !important; width: auto !important; min-height: 0 !important; padding: 0 !important; overflow: visible !important;
+  }
+  body.pr-flow #doc:not(.reading) section.docx + section.docx, body.pr-flow #doc:not(.reading) .odt-page + .odt-page { break-before: page; }
+  body.pr-flow #doc section.docx > header, body.pr-flow #doc section.docx > footer { margin-top: 0 !important; margin-bottom: 0 !important; min-height: 0 !important; }
+  #doc p { orphans: 2; widows: 2; }
+}

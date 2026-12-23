@@ -279,9 +279,14 @@
     if (cv.width !== Math.round(W * d) || cv.height !== Math.round(H * d)) { cv.width = Math.round(W * d); cv.height = Math.round(H * d); }
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, cv.width, cv.height);
+    paint(ctx, d, W, H, view, 1);
+  }
+
+  /** Rysuje na dowolnym płótnie (ekran albo wydruk); lw – grubość linii w pikselach. */
+  function paint(ctx, d, W, H, view, lw) {
     const { s, tx, ty } = view;
     ctx.setTransform(d * s, 0, 0, -d * s, d * tx, d * ty);
-    ctx.lineWidth = 1 / s;
+    ctx.lineWidth = lw / s;
     ctx.lineJoin = 'round';
     for (const [c, p] of fillPaths) { ctx.fillStyle = c; ctx.fill(p); }
     for (const [c, p] of paths) { ctx.strokeStyle = c; ctx.stroke(p); }
@@ -320,6 +325,40 @@
       ctx.lineWidth = 3;
       ctx.strokeRect(X - 8, Y - t.h * s * 1.4 - 6, Math.max(40, t.text.length * t.h * s * 0.62) + 16, t.h * s * 1.8 + 12);
     }
+  }
+
+  /** Wydruk: cały rysunek (widoczne warstwy) na białym tle, dopasowany do kartki. */
+  async function printDrawing() {
+    const w = Math.max(1e-9, ext.x1 - ext.x0), hh = Math.max(1e-9, ext.y1 - ext.y0);
+    const landscape = w > hh, margins = [8, 8, 8, 8];
+    const a = UI.printArea(landscape, margins);
+    const k = 3600 / Math.max(a.w, a.h); // ok. 330 dpi na A4
+    const pad = 12;
+    const s = Math.min((a.w * k - 2 * pad) / w, (a.h * k - 2 * pad) / hh);
+    const c = document.createElement('canvas');
+    c.width = Math.round(w * s + 2 * pad);
+    c.height = Math.round(hh * s + 2 * pad);
+    const cx = c.getContext('2d');
+    cx.fillStyle = '#fff';
+    cx.fillRect(0, 0, c.width, c.height);
+    const wasLight = light, wasHit = hitIdx;
+    try {
+      light = true;
+      hitIdx = -1;
+      buildPaths();
+      paint(cx, 1, c.width, c.height, { s, tx: pad - ext.x0 * s, ty: pad + ext.y1 * s }, 2.4);
+    } finally {
+      light = wasLight;
+      hitIdx = wasHit;
+      buildPaths();
+      redraw();
+    }
+    const b = await new Promise((r) => c.toBlob(r, 'image/png'));
+    c.width = c.height = 0;
+    if (!b) throw new Error('Brak pamięci');
+    await UI.printImages([b]);
+    UI.toast('Rysunek dopasowany do kartki – wydruk nie zachowuje skali.', 4500);
+    return { landscape, margins };
   }
 
   function fitView() {
@@ -458,6 +497,7 @@
       const n = strokes.length + fills.length + texts.length;
       const un = UNITS[(dxf.header || {}).$INSUNITS];
       UI.setSub(`Rysunek DXF · ${n.toLocaleString('pl-PL')} ${plPlural(n, 'obiekt', 'obiekty', 'obiektów')}${un ? ' · ' + un : ''}`);
+      if (n) UI.printer = printDrawing;
       if (!n) UI.toast('Rysunek nie zawiera obsługiwanych obiektów');
     } catch (e) {
       console.error(e);
