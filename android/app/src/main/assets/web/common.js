@@ -144,7 +144,8 @@ const UI = {
   /* ---------- drukowanie ---------- */
   /**
    * Ustawiane przez przeglądarkę formatu, gdy plik jest gotowy do druku. Funkcja przygotowuje stronę
-   * i zwraca: { original: true, pages } – drukowany jest oryginalny plik PDF, albo
+   * i zwraca: { original: true, pages } – drukowany jest oryginalny plik PDF,
+   * { file: true, pages, landscape } – PDF zapisany wcześniej przez printFile(), albo
    * { landscape, margins: [góra, prawo, dół, lewo] w mm, after } – drukowana jest ta strona
    * (wygląd z @media print). null = rezygnacja.
    */
@@ -167,11 +168,43 @@ const UI = {
     if (!opts) { UI.printDone(); return; }
     this.printAfter = opts.after || null;
     await new Promise((r) => setTimeout(r, 60));
-    if (!Bridge || !Bridge.print) { window.print(); UI.printDone(); return; }
+    if (!Bridge || !Bridge.print) { if (!opts.file) window.print(); UI.printDone(); return; }
     Bridge.print(JSON.stringify({
-      original: !!opts.original, pages: opts.pages || 0,
+      original: !!opts.original, file: !!opts.file, pages: opts.pages || 0,
       landscape: !!opts.landscape, margins: opts.margins || [12, 12, 12, 12],
     }));
+  },
+  /**
+   * Tymczasowy PDF do druku, zapisywany po kawałku prosto na dysk (część Android), żeby długi
+   * dokument nie zajmował pamięci. Poza aplikacją (testy w przeglądarce) otwiera się w nowej karcie.
+   */
+  printFile() {
+    const fail = () => { throw new Error('Nie udało się zapisać pliku do druku'); };
+    if (!Bridge || !Bridge.printBegin) {
+      const parts = [];
+      return {
+        write: async (b) => { parts.push(b); },
+        end: () => window.open(URL.createObjectURL(new Blob(parts, { type: 'application/pdf' }))),
+        abort() {},
+      };
+    }
+    if (!Bridge.printBegin()) fail();
+    return {
+      async write(blob) {
+        const CH = 768 * 1024; // wielokrotność 3 – każdy kawałek base64 dekoduje się osobno
+        for (let i = 0; i < blob.size; i += CH) {
+          const url = await new Promise((resolve, reject) => {
+            const r = new FileReader();
+            r.onload = () => resolve(r.result);
+            r.onerror = () => reject(r.error);
+            r.readAsDataURL(blob.slice(i, i + CH));
+          });
+          if (!Bridge.printChunk(url.slice(url.indexOf(',') + 1))) fail();
+        }
+      },
+      end() { if (!Bridge.printEnd()) fail(); },
+      abort() { Bridge.printAbort(); },
+    };
   },
   /** Koniec druku (także anulowanie) – wołane też z części Android. */
   printDone() {
