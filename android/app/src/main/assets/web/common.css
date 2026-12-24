@@ -137,6 +137,10 @@ button { font: inherit; color: inherit; }
 .menu button .check { margin-left: auto; color: var(--accent); font-weight: 700; }
 .menu hr { border: 0; border-top: 1px solid var(--border); margin: 6px 0; }
 
+/* ikona rodzaju pliku (fileicons.js) */
+.ficon { flex: none; display: block; width: 38px; }
+.ficon svg { display: block; width: 100%; height: auto; }
+
 /* ---------- okna dialogowe ---------- */
 .dialog {
   position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%);

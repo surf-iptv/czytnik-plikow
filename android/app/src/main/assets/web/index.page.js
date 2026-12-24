@@ -29,11 +29,6 @@
     return d.toLocaleDateString('pl-PL', opt) + ', ' + hm;
   }
 
-  function badgeText(item) {
-    const ext = (item.name.includes('.') ? item.name.split('.').pop() : item.type).toUpperCase();
-    return ext.length > 4 ? ext.slice(0, 4) : ext;
-  }
-
   function render() {
     let items = [];
     try { items = Bridge ? JSON.parse(Bridge.recents()) : UI.store.get('demoRecents', []); } catch (e) { items = []; }
@@ -50,7 +45,7 @@
     for (const it of items) {
       const meta = [it.size ? UI.formatSize(it.size) : null, it.time ? when(it.time) : null].filter(Boolean).join(' · ');
       box.append(h('div', { class: 'row', onclick: (e) => { if (!e.target.closest('.ibtn')) Bridge && Bridge.openRecent(it.id); } },
-        h('div', { class: 'badge', style: `background:${COLORS[it.type] || COLORS.unsupported}`, text: badgeText(it) }),
+        fileIcon(it.name, it.type, it.type === 'xml' && KsefSeen.has(it.name, it.size) ? 'ksef' : ''),
         h('div', { class: 't' }, h('div', { class: 'nm', text: it.name }), h('div', { class: 'meta', text: meta })),
         h('button', { class: 'ibtn', 'aria-label': 'Usuń z listy', html: icon('close'), onclick: () => { Bridge && Bridge.removeRecent(it.id); render(); } })));
     }
@@ -61,7 +56,7 @@
     UI.dialog({
       title: 'Wyczyścić listę?',
       body: 'Lista ostatnio otwieranych plików zostanie wyczyszczona. Same pliki nie zostaną usunięte.',
-      buttons: [{ label: 'Anuluj' }, { label: 'Wyczyść', primary: true, action: () => { Bridge && Bridge.clearRecents(); render(); } }],
+      buttons: [{ label: 'Anuluj' }, { label: 'Wyczyść', primary: true, action: () => { Bridge && Bridge.clearRecents(); UI.store.set('ksef', []); render(); } }],
     });
   }
 

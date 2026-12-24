@@ -201,6 +201,7 @@ function load(forcedEnc) {
   }
   special = null;
   if (Ksef.detect(xmlDoc)) {
+    KsefSeen.add(FILE.name, FILE.size);
     special = { kind: 'ksef', tab: 'Faktura', menu: 'Widok faktury', find: 'Szukaj na fakturze', render: (d, b) => Ksef.render(d, b), info: () => Ksef.info(xmlDoc) };
   } else if (SprFin.detect(xmlDoc)) {
     special = { kind: 'sf', tab: 'Sprawozdanie', menu: 'Widok sprawozdania', find: 'Szukaj w sprawozdaniu', render: (d, b) => SprFin.render(d, b), info: () => SprFin.info(xmlDoc) };

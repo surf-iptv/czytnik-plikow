@@ -33,7 +33,7 @@ Nieobsługiwane (z jasnym komunikatem i przyciskiem „Otwórz w innej aplikacji
 
 - **Otwórz plik** – wybór pliku z telefonu, Dysku Google, Pobranych itd.
 - **Otwórz za pomocą → Czytnik plików** – prosto z Gmaila, menedżera plików, WhatsAppa.
-- **Ostatnio otwierane** – lista na ekranie startowym. Pliki otwarte z innych aplikacji są zapamiętywane jako kopia (dostęp do oryginału wygasa), większe niż 150 MB – nie.
+- **Ostatnio otwierane** – lista na ekranie startowym, każdy rodzaj pliku ma własną ikonę z rozszerzeniem (e-faktura KSeF też). Pliki otwarte z innych aplikacji są zapamiętywane jako kopia (dostęp do oryginału wygasa), większe niż 150 MB – nie.
 - **Drukowanie** – menu **⋮ → Drukuj…**: drukarka albo „Zapisz jako PDF”. PDF drukuje się jako oryginał
   (obrócony w czytniku – tak, jak widać na ekranie),
   dokumenty z podziałem na kartki, arkusz dopasowany do szerokości strony (bieżąca zakładka), slajdy po jednym
