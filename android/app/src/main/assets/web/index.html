@@ -7,39 +7,44 @@
 <title>Czytnik plików</title>
 <link rel="stylesheet" href="common.css">
 <style>
-  #main { padding: 16px 14px 30px; }
-  .hero {
-    background: var(--card); border-radius: 18px; padding: 22px 18px 20px;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, .08); text-align: center;
+  #main { padding: 8px 16px 24px; }
+  #main > * { max-width: 720px; margin-left: auto; margin-right: auto; }
+  #openBtn { display: flex; width: 100%; min-height: 54px; justify-content: center; font-size: 16.5px; }
+  #openBtn svg { width: 24px; height: 24px; }
+  .chips { display: flex; gap: 8px; overflow-x: auto; margin-top: 18px; scrollbar-width: none; }
+  .chips::-webkit-scrollbar { display: none; }
+  .chips[hidden] { display: none; }
+  .chips button {
+    flex: none; min-height: 46px; padding: 0 17px; border-radius: 23px;
+    border: 1px solid var(--border); background: var(--card); font-size: 14.5px; font-weight: 600;
   }
-  .hero .btn { width: 100%; justify-content: center; padding: 15px 20px; font-size: 16.5px; border-radius: 14px; }
-  .hero .btn svg { width: 24px; height: 24px; }
-  .formats { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin-top: 14px; }
-  .formats span { font-size: 11.5px; font-weight: 700; letter-spacing: .3px; padding: 4px 8px; border-radius: 6px; color: #fff; }
-  h2.sec { font-size: 13px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .6px; margin: 24px 4px 8px; display: flex; align-items: center; }
-  h2.sec .n { margin-left: 6px; font-weight: 500; }
-  .recent { background: var(--card); border-radius: 16px; overflow: hidden; box-shadow: 0 1px 3px rgba(0, 0, 0, .08); }
-  .row { display: flex; align-items: center; gap: 12px; padding: 10px 4px 10px 12px; border-bottom: 1px solid var(--border); }
-  .row:last-child { border-bottom: 0; }
+  .chips button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+  h2.sec { font-size: 18px; font-weight: 700; margin-top: 22px; margin-bottom: 0; }
+  h3.day { font-size: 13px; font-weight: 600; color: var(--muted); margin: 14px 4px 8px; }
+  .row {
+    display: flex; align-items: center; gap: 13px; min-height: 68px; padding: 8px 4px 8px 13px; margin-bottom: 8px;
+    background: var(--card); border: 1px solid var(--border); border-radius: 16px;
+  }
   .row:active { background: var(--accent-soft); }
+  .row .open { flex: 1; min-width: 0; border: 0; background: none; padding: 6px 0; text-align: left; display: flex; align-items: center; gap: 13px; }
   .row .t { flex: 1; min-width: 0; }
-  .row .nm { font-size: 15.5px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .row .meta { font-size: 13px; color: var(--muted); margin-top: 2px; }
+  .row .nm { font-size: 16px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row .meta { font-size: 13px; color: var(--muted); margin-top: 3px; }
   .row .ibtn { color: var(--muted); }
-  .row .ibtn svg { width: 20px; height: 20px; }
-  .empty { color: var(--muted); font-size: 14.5px; line-height: 1.5; padding: 18px 16px; background: var(--card); border-radius: 16px; }
-  .ver { text-align: center; color: var(--muted); font-size: 12px; margin-top: 26px; opacity: .7; }
+  .empty { color: var(--muted); font-size: 14.5px; line-height: 1.5; padding: 18px 16px; background: var(--card); border: 1px solid var(--border); border-radius: 16px; margin-top: 12px; }
+  .foot { text-align: center; color: var(--muted); font-size: 13px; margin-top: 26px; }
+  .foot svg { width: 16px; height: 16px; fill: currentColor; vertical-align: -3px; margin-right: 6px; }
+  .ver { text-align: center; color: var(--muted); font-size: 12px; margin-top: 6px; }
   .lic { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.45 ui-monospace, monospace; }
 </style>
 </head>
 <body>
 <div class="main" id="main">
-  <div class="hero">
-    <button class="btn" id="openBtn"></button>
-    <div class="formats" id="formats"></div>
-  </div>
-  <h2 class="sec">Ostatnio otwierane <span class="n" id="cnt"></span></h2>
+  <button class="btn" id="openBtn"></button>
+  <div class="chips" id="chips" role="group" aria-label="Rodzaj plików"></div>
+  <h2 class="sec">Ostatnio otwierane</h2>
   <div id="list"></div>
+  <div class="foot" id="foot"></div>
   <div class="ver" id="ver"></div>
 </div>
 <script src="common.js"></script>

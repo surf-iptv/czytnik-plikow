@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="bar">#15233B</color>
-    <color name="bg">#E8EBF0</color>
+    <color name="bar">#F7F9FC</color>
+    <color name="bg">#F7F9FC</color>
     <color name="ic_background">#FFFFFF</color>
+    <!-- Android 8.0 nie umie rysować ciemnych przycisków nawigacji, więc pasek pod nimi zostaje ciemny -->
+    <color name="nav">#15233B</color>
 </resources>

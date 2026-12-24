@@ -10,7 +10,7 @@ pliki nie są nigdzie wysyłane.
 
 | Format | Jak wygląda |
 |---|---|
-| **PDF** | strony jak w oryginale, powiększanie dwoma palcami, szukanie w tekście, spis treści, przejście do strony, obrót w lewo i w prawo, PDF z hasłem |
+| **PDF** | strony jak w oryginale, powiększanie dwoma palcami, szukanie w tekście, spis treści, przejście do strony, obrót w lewo i w prawo (pasek na dole ekranu), PDF z hasłem |
 | **Word (DOCX), RTF** | widok strony (jak w Wordzie, z nagłówkiem i stopką) albo widok do czytania (tekst zawija się do ekranu) |
 | **OpenDocument tekst (ODT)** | jak DOCX – własny konwerter: style, listy, tabele, obrazy, przypisy, podział na strony |
 | **Excel (XLSX, XLSM, XLSB, XLS), ODS** | siatka z literami kolumn i numerami wierszy, zakładki arkuszy, scalone komórki, podgląd formuły po stuknięciu w komórkę, polski zapis liczb i dat |
@@ -33,8 +33,8 @@ Nieobsługiwane (z jasnym komunikatem i przyciskiem „Otwórz w innej aplikacji
 
 - **Otwórz plik** – wybór pliku z telefonu, Dysku Google, Pobranych itd.
 - **Otwórz za pomocą → Czytnik plików** – prosto z Gmaila, menedżera plików, WhatsAppa.
-- **Ostatnio otwierane** – lista na ekranie startowym, każdy rodzaj pliku ma własną ikonę z rozszerzeniem (e-faktura KSeF też). Pliki otwarte z innych aplikacji są zapamiętywane jako kopia (dostęp do oryginału wygasa), większe niż 150 MB – nie.
-- **Drukowanie** – menu **⋮ → Drukuj…**: drukarka albo „Zapisz jako PDF”. PDF drukuje się jako oryginał
+- **Ostatnio otwierane** – lista na ekranie startowym podzielona na dni, z filtrami rodzaju plików i szukaniem po nazwie, każdy rodzaj pliku ma własną ikonę z rozszerzeniem (e-faktura KSeF też). Pliki otwarte z innych aplikacji są zapamiętywane jako kopia (dostęp do oryginału wygasa), większe niż 150 MB – nie.
+- **Drukowanie** – ikona drukarki na górnym pasku albo menu **⋮ → Drukuj…**: drukarka albo „Zapisz jako PDF”. PDF drukuje się jako oryginał
   (obrócony w czytniku – tak, jak widać na ekranie),
   dokumenty z podziałem na kartki, arkusz dopasowany do szerokości strony (bieżąca zakładka), slajdy po jednym
   na kartce, rysunek DXF w całości na jednej stronie (bez zachowania skali). ZIP – po otwarciu pliku z archiwum.

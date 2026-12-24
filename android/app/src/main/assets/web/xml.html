@@ -9,15 +9,14 @@
 <link rel="stylesheet" href="ksef.css">
 <link rel="stylesheet" href="xmldoc.css">
 <style>
-  #main { background: var(--card); }
+  #main { background: var(--bg); }
   .tabs2 {
-    position: fixed; top: var(--bar-h); left: 0; right: 0; height: 44px; z-index: 20;
-    display: flex; background: var(--card); border-bottom: 1px solid var(--border);
+    position: fixed; top: var(--bar-h); left: 0; right: 0; height: 64px; z-index: 20;
+    padding: 7px 12px; background: var(--bg);
   }
   .tabs2[hidden] { display: none; }
-  .tabs2 button { flex: 1; border: 0; background: none; font-size: 14.5px; font-weight: 600; color: var(--muted); border-bottom: 3px solid transparent; }
-  .tabs2 button.on { color: var(--accent); border-bottom-color: var(--accent); }
-  body.has-tabs #main { top: calc(var(--bar-h) + 44px); }
+  .tabs2 .seg { max-width: 736px; margin: 0 auto; }
+  body.has-tabs #main { top: calc(var(--bar-h) + 64px); }
 
   /* drzewo i tekst XML */
   .xml { font: 13px/1.55 "Roboto Mono", "Droid Sans Mono", monospace; padding: 10px 10px 40px 4px; color: var(--text); }
@@ -57,8 +56,11 @@
 </head>
 <body>
 <div class="tabs2" id="tabs2" hidden>
-  <button data-v="doc" class="on">Dokument</button>
-  <button data-v="tree">XML</button>
+  <div class="seg">
+    <button data-v="doc" class="on">Dokument</button>
+    <button data-v="tree">Drzewo</button>
+    <button data-v="text">Tekst XML</button>
+  </div>
 </div>
 <div class="main" id="main"><div id="box"></div></div>
 <script src="common.js"></script>

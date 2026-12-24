@@ -7,7 +7,7 @@
   UI.bar({
     actions: [{ icon: 'search', label: 'Szukaj', onClick: () => {
       finder = UI.find({
-        placeholder: 'Szukaj nazwy pliku',
+        placeholder: 'Szukaj nazwy pliku', plain: true,
         onSearch: (q) => { query = q; render(); },
         onNext: () => {}, onPrev: () => {},
         onClose: () => { query = ''; finder = null; render(); },

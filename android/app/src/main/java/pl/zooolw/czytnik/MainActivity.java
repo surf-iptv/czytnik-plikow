@@ -8,9 +8,11 @@ import android.content.ClipboardManager;
 import android.content.ComponentName;
 import android.content.Intent;
 import android.content.UriPermission;
+import android.content.res.Configuration;
 import android.graphics.Bitmap;
 import android.graphics.ImageDecoder;
 import android.graphics.Insets;
+import android.graphics.drawable.ColorDrawable;
 import android.database.Cursor;
 import android.net.Uri;
 import android.os.Build;
@@ -24,6 +26,7 @@ import android.print.PrintManager;
 import android.provider.DocumentsContract;
 import android.provider.OpenableColumns;
 import android.util.Base64;
+import android.view.View;
 import android.view.WindowInsets;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
@@ -75,6 +78,8 @@ public class MainActivity extends Activity {
     static final String HOST = "appassets.androidplatform.net";
     static final String BASE = "https://" + HOST + "/";
     private static final int REQ_PICK = 1;
+    private FrameLayout contentRoot;
+    private boolean darkBars;
     /** Większych plików nie kopiujemy do listy ostatnich. */
     private static final long MAX_COPY = 150L * 1024 * 1024;
 
@@ -148,10 +153,12 @@ public class MainActivity extends Activity {
      */
     private void setContentWithInsets(WebView view) {
         FrameLayout root = new FrameLayout(this);
+        contentRoot = root;
         root.setBackgroundColor(getResources().getColor(R.color.bar, getTheme()));
         root.addView(view, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         setContentView(root);
+        darkBars = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
             root.setOnApplyWindowInsetsListener((v, insets) -> {
                 Insets i = insets.getInsets(WindowInsets.Type.systemBars()
@@ -160,6 +167,34 @@ public class MainActivity extends Activity {
                 return WindowInsets.CONSUMED;
             });
         }
+    }
+
+    /**
+     * Przełączenie motywu jasny/ciemny przy otwartej aplikacji nie tworzy aktywności od nowa
+     * (configChanges="uiMode"), więc kolory pasków systemowych trzeba zmienić samemu – tak jak w themes.xml.
+     */
+    @Override
+    public void onConfigurationChanged(Configuration config) {
+        super.onConfigurationChanged(config);
+        boolean dark = (config.uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+        if (dark == darkBars) return;
+        applyBars(dark);
+    }
+
+    @SuppressWarnings("deprecation") // zamienniki są dopiero od Androida 11
+    private void applyBars(boolean dark) {
+        darkBars = dark;
+        int bar = getColor(R.color.bar);
+        boolean lightNav = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1;
+        getWindow().setBackgroundDrawable(new ColorDrawable(getColor(R.color.bg)));
+        getWindow().setStatusBarColor(bar);
+        getWindow().setNavigationBarColor(lightNav ? bar : getColor(R.color.nav));
+        int light = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | (lightNav ? View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR : 0);
+        View decor = getWindow().getDecorView();
+        int flags = decor.getSystemUiVisibility();
+        decor.setSystemUiVisibility(dark ? flags & ~light : flags | light);
+        if (contentRoot != null) contentRoot.setBackgroundColor(bar);
+        if (web != null) web.setBackgroundColor(getColor(R.color.bg));
     }
 
     @Override

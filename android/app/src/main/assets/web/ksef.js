@@ -189,6 +189,13 @@ const Ksef = (() => {
     return c;
   }
 
+  /** Termin pod kwotą – tylko gdy jest jeden i faktura nie jest zapłacona; wszystkie są w sekcji „Płatność”. */
+  function dueDate(fa) {
+    const p = kid(fa, 'Platnosc');
+    const terms = p && txt(p, 'Zaplacono') !== '1' ? kids(p, 'TerminPlatnosci').map((t) => date(txt(t, 'Termin'))).filter(Boolean) : [];
+    return terms.length === 1 ? h('span', { class: 'due', text: 'Termin: ' + terms[0] }) : null;
+  }
+
   function payment(fa) {
     const p = kid(fa, 'Platnosc');
     if (!p) return null;
@@ -375,8 +382,9 @@ const Ksef = (() => {
       if (vs) inv.append(vs);
 
       inv.append(h('section', { class: 'total' },
-        h('span', { text: txt(fa, 'RodzajFaktury').startsWith('KOR') ? 'Kwota korekty' : 'Do zapłaty' }),
-        h('span', { class: 'amt', text: money(txt(fa, 'P_15')) || '—' })));
+        h('span', { class: 'lbl', text: txt(fa, 'RodzajFaktury').startsWith('KOR') ? 'Kwota korekty' : 'Do zapłaty' }),
+        h('span', { class: 'amt', text: money(txt(fa, 'P_15')) || '—' }),
+        dueDate(fa)));
 
       for (const part of [payment(fa), settlement(fa), annotations(fa), conditions(fa), attachment(doc), footer(doc)]) {
         if (part) inv.append(part);

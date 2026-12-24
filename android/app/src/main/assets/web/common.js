@@ -39,6 +39,7 @@ const ICONS = {
   print: 'M19 8H5c-1.66 0-3 1.34-3 3v6h4v4h12v-4h4v-6c0-1.66-1.34-3-3-3zm-3 11H8v-5h8v5zm3-7c-.55 0-1-.45-1-1s.45-1 1-1 1 .45 1 1-.45 1-1 1zm-1-9H6v4h12V3z',
   rotateLeft: 'M7.11 8.53 5.7 7.11C4.8 8.27 4.24 9.61 4.07 11h2.02c.14-.87.49-1.72 1.02-2.47zM6.09 13H4.07c.17 1.39.72 2.73 1.62 3.89l1.41-1.42c-.52-.75-.87-1.59-1.01-2.47zm1.01 5.32c1.16.9 2.51 1.44 3.9 1.61V17.9c-.87-.15-1.71-.49-2.46-1.03L7.1 18.32zM13 4.07V1L8.45 5.55 13 10V6.09c2.84.48 5 2.94 5 5.91s-2.16 5.43-5 5.91v2.02c3.95-.49 7-3.85 7-7.93s-3.05-7.44-7-7.93z',
   rotateRight: 'M15.55 5.55 11 1v3.07C7.06 4.56 4 7.92 4 12s3.05 7.44 7 7.93v-2.02c-2.84-.48-5-2.94-5-5.91s2.16-5.43 5-5.91V10l4.55-4.45zM19.93 11c-.17-1.39-.72-2.73-1.62-3.89l-1.42 1.42c.54.75.88 1.6 1.02 2.47h2.02zM13 17.9v2.02c1.39-.17 2.74-.71 3.9-1.61l-1.44-1.44c-.75.54-1.59.89-2.46 1.03zm3.89-2.42 1.42 1.41c.9-1.16 1.45-2.5 1.62-3.89h-2.02c-.14.87-.48 1.72-1.02 2.48z',
+  shield: 'M12 1 3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm7 10c0 4.52-2.98 8.69-7 9.93-4.02-1.24-7-5.41-7-9.93V6.3l7-3.11 7 3.11V11z',
   chart: 'M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zM9 17H7v-7h2v7zm4 0h-2V7h2v10zm4 0h-2v-4h2v4z',
 };
 
@@ -91,7 +92,7 @@ const UI = {
 
   /** Górny pasek: strzałka wstecz, nazwa pliku, podtytuł, przyciski i menu „⋮”. */
   bar({ actions = [], menu = null, home = false } = {}) {
-    const bar = h('header', { class: 'bar' });
+    const bar = h('header', { class: home ? 'bar home' : 'bar' });
     if (!home) {
       bar.append(h('button', { class: 'ibtn', 'aria-label': 'Wstecz', html: icon('back'), onclick: () => UI.goBack() }));
     }
@@ -104,14 +105,24 @@ const UI = {
       if (a.id) b.id = a.id;
       bar.append(b);
     }
+    if (!home && actions.length < 2) { // przy większej liczbie przycisków nazwa pliku by się nie zmieściła
+      this.printBtn = h('button', { class: 'ibtn', 'aria-label': 'Drukuj', title: 'Drukuj', hidden: !this.printer, html: icon('print'), onclick: () => UI.print() });
+      bar.append(this.printBtn);
+    }
     this.menuItems = menu;
     if (menu || !home) {
-      bar.append(h('button', { class: 'ibtn', 'aria-label': 'Więcej', html: icon('more'), onclick: () => UI.openMenu(UI.fullMenu()) }));
+      bar.append(h('button', { class: 'ibtn', 'aria-label': 'Więcej', html: icon('more'), onclick: () => UI.openMenu(UI.fullMenu(), FILE.src ? { name: FILE.name, type: FILE.type, meta: UI.menuMeta() } : null) }));
     }
     document.body.prepend(bar);
     this.barEl = bar;
     if (Bridge && Bridge.setTitle) Bridge.setTitle(home ? 'Czytnik plików' : FILE.name);
     return bar;
+  },
+
+  /** Podpis pod nazwą pliku w menu: rozmiar i to, co przeglądarka pokazuje na pasku. */
+  menuMeta() {
+    const sub = document.getElementById('barSub');
+    return [FILE.size ? UI.formatSize(FILE.size) : '', sub ? sub.textContent : ''].filter(Boolean).join(' · ');
   },
 
   fullMenu() {
@@ -151,7 +162,13 @@ const UI = {
    * { landscape, margins: [góra, prawo, dół, lewo] w mm, after } – drukowana jest ta strona
    * (wygląd z @media print). null = rezygnacja.
    */
-  printer: null,
+  get printer() { return this._printer; },
+  set printer(f) {
+    this._printer = f;
+    if (this.printBtn) this.printBtn.hidden = !f;
+  },
+  _printer: null,
+  printBtn: null,
   printAfter: null,
   printBusy: false,
   async print() {
@@ -268,19 +285,42 @@ const UI = {
     };
   },
 
-  openMenu(items) {
+  /**
+   * Menu wysuwane od dołu. Pozycja to { icon, label, checked, onClick }, '-' (linia),
+   * { row: [pozycje] } – przyciski obok siebie, albo { seg: [pozycje] } – przełącznik.
+   * head: { name, type, kind, meta } pokazuje u góry ikonę i nazwę pliku.
+   */
+  openMenu(items, head = null) {
     if (!items.length) return;
-    const scrim = h('div', { class: 'scrim' });
+    const scrim = h('div', { class: 'scrim dim' });
     const menu = h('div', { class: 'menu', role: 'menu' });
+    if (head) {
+      menu.append(h('div', { class: 'mhead' }, typeof fileIcon === 'function' ? fileIcon(head.name, head.type, head.kind) : null,
+        h('div', { class: 't' }, h('div', { class: 'nm', text: head.name }), h('div', { class: 'meta', text: head.meta }))));
+    }
     let pop;
     const close = () => { scrim.remove(); menu.remove(); pop(); };
     pop = UI.pushOverlay(close);
     scrim.addEventListener('click', close);
-    for (const it of items) {
-      if (it === '-') { menu.append(h('hr')); continue; }
+    const button = (it) => {
       const b = h('button', { role: 'menuitem', onclick: () => { close(); it.onClick(); } });
       if (it.icon) b.insertAdjacentHTML('beforeend', icon(it.icon));
       b.append(it.label);
+      return b;
+    };
+    for (const it of items) {
+      if (it === '-') { menu.append(h('hr')); continue; }
+      if (it.row) { menu.append(h('div', { class: 'mrow' }, it.row.map(button))); continue; }
+      if (it.seg) {
+        menu.append(h('div', { class: 'seg' }, it.seg.map((x) => {
+          const b = button(x);
+          b.classList.toggle('on', !!x.checked);
+          b.setAttribute('aria-pressed', String(!!x.checked));
+          return b;
+        })));
+        continue;
+      }
+      const b = button(it);
       if (it.checked) b.append(h('span', { class: 'check', text: '✓' }));
       menu.append(b);
     }
@@ -429,10 +469,11 @@ const UI = {
   },
 
   /* ---------- pasek wyszukiwania ---------- */
-  find({ onSearch, onNext, onPrev, onClose, placeholder = 'Szukaj w pliku' }) {
+  /** plain: samo pole, bez licznika i strzałek (filtrowanie listy). */
+  find({ onSearch, onNext, onPrev, onClose, placeholder = 'Szukaj w pliku', plain = false }) {
     let fb = this.barEl.querySelector('.findbar');
     if (!fb) {
-      fb = h('div', { class: 'findbar' },
+      fb = h('div', { class: plain ? 'findbar plain' : 'findbar' },
         h('button', { class: 'ibtn', 'aria-label': 'Zamknij szukanie', html: icon('back'), 'data-act': 'close' }),
         h('input', { type: 'search', placeholder, enterkeyhint: 'search', autocomplete: 'off' }),
         h('span', { class: 'count' }),

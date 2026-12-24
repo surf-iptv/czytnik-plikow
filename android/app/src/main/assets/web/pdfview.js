@@ -17,16 +17,22 @@ let fitMode = 'width';   // 'width' | 'page' | null (własne powiększenie)
 
 UI.bar({
   actions: [
-    { icon: 'rotateLeft', label: 'Obróć w lewo', onClick: () => rotate(-90) },
-    { icon: 'rotateRight', label: 'Obróć w prawo', onClick: () => rotate(90) },
     { icon: 'search', label: 'Szukaj', onClick: () => openFind() },
   ],
   menu: () => {
-    const items = [{ icon: 'goto', label: 'Przejdź do strony…', onClick: gotoPage }];
+    if (!pdfDoc) return [];
+    const items = [
+      { row: [
+        { icon: 'rotateLeft', label: 'Obróć w lewo', onClick: () => rotate(-90) },
+        { icon: 'rotateRight', label: 'Obróć w prawo', onClick: () => rotate(90) },
+      ] },
+      { seg: [
+        { label: 'Szerokość', checked: fitMode === 'width', onClick: () => setFit('width') },
+        { label: 'Cała strona', checked: fitMode === 'page', onClick: () => setFit('page') },
+      ] },
+      { icon: 'goto', label: 'Przejdź do strony…', onClick: gotoPage },
+    ];
     if (outline && outline.length) items.push({ icon: 'toc', label: 'Spis treści', onClick: showOutline });
-    items.push(
-      { icon: 'fit', label: 'Dopasuj do szerokości', checked: fitMode === 'width', onClick: () => setFit('width') },
-      { icon: 'page', label: 'Cała strona', checked: fitMode === 'page', onClick: () => setFit('page') });
     return items;
   },
 });
@@ -63,6 +69,32 @@ function rotate(delta) {
   if (!pdfDoc) return;
   viewer.pagesRotation = (viewer.pagesRotation + delta + 360) % 360;
   if (fitMode) setFit(fitMode);
+}
+
+/** Pływający pasek na dole: obrót, dopasowanie i numer strony pod kciukiem. */
+function setupDock() {
+  const dock = document.getElementById('dock');
+  const add = (ico, text, label, onclick) => dock.append(
+    h('button', { 'aria-label': label, html: icon(ico), onclick }, h('span', { text })));
+  add('rotateLeft', 'W lewo', 'Obróć w lewo', () => rotate(-90));
+  add('rotateRight', 'W prawo', 'Obróć w prawo', () => rotate(90));
+  add('fit', 'Dopasuj', 'Dopasuj: szerokość albo cała strona', () => setFit(fitMode === 'width' ? 'page' : 'width'));
+  add('goto', 'Strona', 'Przejdź do strony', gotoPage);
+  dock.hidden = false;
+  // tylko ruch palca chowa pasek – obrót i skoki do strony też zmieniają położenie
+  let y = null;
+  container.addEventListener('touchstart', (e) => { y = e.touches.length === 1 ? e.touches[0].clientY : null; }, { passive: true });
+  container.addEventListener('touchmove', (e) => {
+    if (y == null || e.touches.length !== 1) return;
+    const dy = e.touches[0].clientY - y;
+    if (Math.abs(dy) < 24) return;
+    const canScroll = container.scrollTop + container.clientHeight < container.scrollHeight - 2;
+    dock.classList.toggle('away', dy < 0 && canScroll);
+    y = e.touches[0].clientY;
+  }, { passive: true });
+  container.addEventListener('scroll', () => {
+    if (container.scrollTop + container.clientHeight >= container.scrollHeight - 2) dock.classList.remove('away');
+  }, { passive: true });
 }
 
 function showBadge() {
@@ -361,6 +393,7 @@ async function main() {
   UI.done();
   UI.setSub(`Strona 1 z ${pdfDoc.numPages}`, gotoPage);
   UI.printer = printPdf;
+  setupDock();
 
   pdfDoc.getOutline().then((o) => { outline = o; }).catch(() => {});
   let meta = null;
