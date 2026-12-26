@@ -78,6 +78,13 @@
                 <data android:mimeType="application/octet-stream" />
             </intent-filter>
 
+            <!-- „Udostępnij → Czytnik plików” dla kilku plików naraz: pakowanie do ZIP -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+
             <!-- „Udostępnij → Czytnik plików” -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />

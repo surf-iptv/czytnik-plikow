@@ -30,8 +30,11 @@
   openBtn.innerHTML = icon('folder') + 'Otwórz plik';
   openBtn.onclick = () => (Bridge ? Bridge.pickFile() : UI.toast('Wybór pliku działa w aplikacji'));
   const scanBtn = document.getElementById('scanBtn');
-  scanBtn.innerHTML = icon('scan') + 'Skanuj dokument';
+  scanBtn.innerHTML = icon('scan') + 'Skanuj';
   scanBtn.onclick = () => (Bridge ? Bridge.scanStart() : UI.toast('Skanowanie działa w aplikacji'));
+  const packBtn = document.getElementById('packBtn');
+  packBtn.innerHTML = icon('zip') + 'Spakuj do ZIP';
+  packBtn.onclick = () => (Bridge ? Bridge.packStart('') : UI.toast('Pakowanie działa w aplikacji'));
   document.getElementById('foot').innerHTML = icon('shield') + 'Działa bez internetu. Pliki nie opuszczają telefonu.';
   const chips = document.getElementById('chips');
   chips.append(...FILTERS.map(([text], i) => h('button', { text, onclick: () => { filter = i; render(); } })));
@@ -80,6 +83,8 @@
           h('span', { class: 't' }, h('div', { class: 'nm', text: it.name }), h('div', { class: 'meta', text: meta }))),
         h('button', { class: 'ibtn', 'aria-label': 'Więcej: ' + it.name, html: icon('more'), onclick: () => UI.openMenu([
           { icon: 'file', label: 'Otwórz', onClick: open },
+          { icon: 'share', label: 'Udostępnij', onClick: () => Bridge && Bridge.shareRecent(it.id) },
+          { icon: 'zip', label: 'Spakuj do ZIP…', onClick: () => Bridge && Bridge.packStart(it.id) },
           { icon: 'trash', label: 'Usuń z listy', onClick: () => { Bridge && Bridge.removeRecent(it.id); render(); } },
         ], { name: it.name, type: it.type, kind, meta }) })));
     }
@@ -101,7 +106,7 @@
         '<b>Dokumenty:</b> PDF, Word (DOCX), RTF, OpenDocument (ODT), e-booki EPUB, Markdown, HTML.<br>' +
         '<b>Arkusze:</b> Excel (XLSX, XLSM, XLSB, XLS), ODS, CSV; kosztorysy ATH (Norma i zgodne programy).<br>' +
         '<b>Prezentacje:</b> PowerPoint (PPTX), ODP.<br>' +
-        '<b>Inne:</b> XML i e-faktury KSeF, archiwa ZIP, e-maile EML, rysunki DXF, pliki tekstowe, zdjęcia (także HEIC).<br><br>' +
+        '<b>Inne:</b> XML i e-faktury KSeF, archiwa ZIP, e-maile EML, rysunki DXF, pliki tekstowe, zdjęcia (także HEIC).<br><b>Paczki ZIP:</b> pakowanie plików, udostępnianie i rozpakowywanie.<br><br>' +
         '<span style="color:var(--muted);font-size:13px">Wykorzystuje biblioteki open source: pdf.js (Mozilla), docx-preview, SheetJS, JSZip, DOMPurify, marked, dxf-parser.</span>' }),
       buttons: [{ label: 'Licencje', action: licenses }, { label: 'OK', primary: true }],
     });

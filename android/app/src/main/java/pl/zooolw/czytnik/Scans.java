@@ -198,6 +198,19 @@ final class Scans {
     }
 
     static void write(ContentResolver cr, File src, Uri dst) throws IOException {
+        write(cr, new FileInputStream(src), dst);
+    }
+
+    /** Przepisuje i zamyka src. */
+    static void write(ContentResolver cr, InputStream src, Uri dst) throws IOException {
+        try (InputStream in = src; OutputStream out = output(cr, dst)) {
+            byte[] buf = new byte[64 * 1024];
+            int r;
+            while ((r = in.read(buf)) > 0) out.write(buf, 0, r);
+        }
+    }
+
+    private static OutputStream output(ContentResolver cr, Uri dst) throws IOException {
         // „wt” obcina plik wybrany do zastąpienia; nie każdy dostawca zna ten tryb
         OutputStream os;
         try {
@@ -206,11 +219,7 @@ final class Scans {
             os = cr.openOutputStream(dst);
         }
         if (os == null) throw new IOException("Brak dostępu");
-        try (OutputStream out = os; InputStream in = new FileInputStream(src)) {
-            byte[] buf = new byte[64 * 1024];
-            int r;
-            while ((r = in.read(buf)) > 0) out.write(buf, 0, r);
-        }
+        return os;
     }
 
     /** Android 10+: kilka obrazów trafia do galerii, do albumu „Skany” – bez żadnych uprawnień. */

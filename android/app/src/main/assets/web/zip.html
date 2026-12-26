@@ -7,7 +7,8 @@
 <title>Archiwum</title>
 <link rel="stylesheet" href="common.css">
 <style>
-  #main { padding: 0 0 30px; }
+  #main { padding: 0 0 100px; }
+  .dock button { width: 88px; }
   .crumbs {
     display: flex; align-items: center; gap: 4px; overflow-x: auto; white-space: nowrap;
     padding: 10px 12px; font-size: 14px; color: var(--muted); scrollbar-width: none;
@@ -30,6 +31,7 @@
 </head>
 <body>
 <div class="main" id="main"><div class="crumbs" id="crumbs"></div><div id="warn"></div><div class="list" id="list"></div></div>
+<div class="dock" id="dock" role="toolbar" aria-label="Paczka ZIP" hidden></div>
 <script src="common.js"></script>
 <script src="fileicons.js"></script>
 <script src="lib/jszip.min.js"></script>

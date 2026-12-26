@@ -90,8 +90,32 @@
   }
   window.onChildFailed = () => UI.done();
 
+  /* ---------- cała paczka: udostępnienie, zapis, rozpakowanie ---------- */
+  const dock = document.getElementById('dock');
+  let working = false, unpacking = false;
+  const tool = (ico, text, onclick) => h('button', { html: icon(ico), onclick: () => { if (!working) onclick(); } }, h('span', { text }));
+  dock.append(
+    tool('share', 'Udostępnij', () => UI.share()),
+    tool('save', 'Zapisz', () => Bridge.zipSave()),
+    tool('folder', 'Rozpakuj', () => UI.dialog({
+      title: 'Rozpakować wszystko?', body: 'Wybierz miejsce w telefonie. Powstanie tam nowy folder o nazwie archiwum.',
+      buttons: [{ label: 'Anuluj' }, { label: 'Wybierz miejsce', primary: true, action: () => { Bridge.zipUnpack(charset); } }],
+    })));
+  window.onZipBusy = (msg) => {
+    working = true;
+    unpacking = msg.startsWith('Rozpak');
+    UI.loading(unpacking ? msg + ' Wstecz przerywa.' : msg);
+  };
+  window.onZipProgress = (n) => { const all = entries.filter((e) => !e.d).length; if (all) UI.progress(n / all); };
+  window.onZipDone = () => { working = unpacking = false; UI.done(); };
+  window.onUnpacked = (n, folder) => {
+    window.onZipDone();
+    UI.dialog({ title: 'Rozpakowano', body: `${n} ${plPlural(n, 'plik', 'pliki', 'plików')} w folderze „${folder}”.`, buttons: [{ label: 'OK', primary: true }] });
+  };
+
   // Wstecz najpierw wychodzi z podfolderu
   window.onBackExtra = () => {
+    if (working) { if (unpacking) Bridge.zipCancel(); return true; }
     if (!dir) return false;
     const parts = dir.replace(/\/$/, '').split('/');
     parts.pop();
@@ -127,6 +151,7 @@
       }
       dir = saved;
       render();
+      dock.hidden = !Bridge || !entries.length;
       UI.done();
       if (res.error && !entries.length) UI.fail('Nie udało się otworzyć archiwum', res.error);
     } catch (e) {

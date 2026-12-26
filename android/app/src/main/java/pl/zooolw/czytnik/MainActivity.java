@@ -51,6 +51,7 @@ import org.json.JSONObject;
 
 import java.io.BufferedOutputStream;
 import java.io.ByteArrayInputStream;
+import java.io.EOFException;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
@@ -68,6 +69,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.zip.ZipEntry;
@@ -87,6 +90,8 @@ public class MainActivity extends Activity {
     private static final int REQ_PICK = 1, REQ_PHOTO = 2, REQ_GALLERY = 3, REQ_SAVE = 4, REQ_FOLDER = 5;
     /** Zgoda na aparat: dla podglądu na żywo na stronie skanu albo dla systemowej aplikacji Aparat. */
     private static final int REQ_CAMERA_LIVE = 6, REQ_CAMERA_APP = 7;
+    private static final int REQ_PACK_ADD = 8, REQ_ZIP_SAVE = 9, REQ_UNZIP = 10;
+    private static final int MAX_PACK_FILES = 500;
     private static final int MAX_SCAN_PAGES = 100;
     private FrameLayout contentRoot;
     private boolean darkBars;
@@ -131,6 +136,11 @@ public class MainActivity extends Activity {
     private String scanPhoto;
     private String scanMime = "application/pdf";
     private OutputStream scanOut;
+    /** Pliki wybrane do spakowania (strona pack.html); null, gdy nie pakujemy. */
+    private volatile List<PackItem> pack;
+    /** Użytkownik przerwał pakowanie albo rozpakowywanie. */
+    private volatile boolean zipCancelled;
+    private String unzipCharset;
     /** Zdjęcie z podglądu na żywo, właśnie przekazywane przez stronę. */
     private File scanShot;
     /** Prośba strony skanu o aparat, czekająca na odpowiedź użytkownika. */
@@ -172,6 +182,8 @@ public class MainActivity extends Activity {
             scanPhoto = savedInstanceState.getString("scanPhoto");
             scanMime = savedInstanceState.getString("scanMime", scanMime);
             showScan(false);
+        } else if (savedInstanceState != null && savedInstanceState.getParcelableArrayList("pack") != null) {
+            startPack(savedInstanceState.<Uri>getParcelableArrayList("pack"));
         } else {
             handleIntent(getIntent());
         }
@@ -180,6 +192,12 @@ public class MainActivity extends Activity {
     @Override
     protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
+        List<PackItem> chosen = pack;
+        if (chosen != null) {
+            ArrayList<Uri> uris = new ArrayList<>();
+            for (PackItem p : chosen) uris.add(p.file.uri);
+            out.putParcelableArrayList("pack", uris);
+        }
         Scans s = scan;
         if (s == null) return;
         out.putString("scan", s.id);
@@ -269,6 +287,16 @@ public class MainActivity extends Activity {
             else if (intent.getClipData() != null && intent.getClipData().getItemCount() > 0) {
                 uri = intent.getClipData().getItemAt(0).getUri();
             }
+        } else if (Intent.ACTION_SEND_MULTIPLE.equals(action)) {
+            List<Uri> uris = new ArrayList<>();
+            List<Parcelable> all = intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM);
+            if (all != null) for (Parcelable p : all) if (p instanceof Uri) uris.add((Uri) p);
+            if (uris.isEmpty()) uris = urisOf(intent);
+            if (!uris.isEmpty()) {
+                externalLaunch = true;
+                startPack(uris);
+                return;
+            }
         }
         if (uri != null) {
             externalLaunch = true;
@@ -295,6 +323,10 @@ public class MainActivity extends Activity {
 
     /** Każde przejście do innej strony zeruje też nakładki – nowa strona zaczyna bez okien. */
     private void setInViewer(boolean viewer) {
+        if (pack != null) { // wyjście ze strony pakowania przerywa pakowanie
+            zipCancelled = true;
+            pack = null;
+        }
         inViewer = viewer;
         overlayOpen = false;
         updateBackInterception();
@@ -315,6 +347,10 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQ_PACK_ADD || requestCode == REQ_ZIP_SAVE || requestCode == REQ_UNZIP) {
+            zipResult(requestCode, resultCode == RESULT_OK, data);
+            return;
+        }
         if (requestCode != REQ_PICK) {
             scanResult(requestCode, resultCode == RESULT_OK, data);
             return;
@@ -733,10 +769,7 @@ public class MainActivity extends Activity {
             if (f.length() == 0) deleteQuietly(f);
             else addScanPages(s, null, f);
         } else if (request == REQ_GALLERY && ok && data != null) {
-            List<Uri> uris = new ArrayList<>();
-            ClipData c = data.getClipData();
-            if (c != null) for (int i = 0; i < c.getItemCount(); i++) uris.add(c.getItemAt(i).getUri());
-            else if (data.getData() != null) uris.add(data.getData());
+            List<Uri> uris = urisOf(data);
             if (!uris.isEmpty()) addScanPages(s, uris, null);
         } else if (request == REQ_SAVE && ok && data != null && data.getData() != null) {
             saveScanFile(s, data.getData());
@@ -915,6 +948,288 @@ public class MainActivity extends Activity {
         });
     }
 
+    /* ---------- pakowanie do ZIP (pack.html) i rozpakowanie całego archiwum ---------- */
+
+    private final class PackItem implements Zips.Source {
+        final String id = Recents.newId();
+        final Opened file = new Opened();
+
+        PackItem(Uri uri) {
+            file.uri = uri;
+            queryMeta(file);
+        }
+
+        @Override
+        public String name() {
+            return file.name;
+        }
+
+        @Override
+        public long modified() {
+            return file.modified;
+        }
+
+        @Override
+        public InputStream open() throws IOException {
+            return getContentResolver().openInputStream(file.uri);
+        }
+    }
+
+    private static List<Uri> urisOf(Intent data) {
+        List<Uri> uris = new ArrayList<>();
+        ClipData c = data.getClipData();
+        if (c != null) {
+            for (int i = 0; i < c.getItemCount(); i++) if (c.getItemAt(i).getUri() != null) uris.add(c.getItemAt(i).getUri());
+        } else if (data.getData() != null) {
+            uris.add(data.getData());
+        }
+        return uris;
+    }
+
+    private void startPack(List<Uri> uris) {
+        current = null;
+        parents.clear();
+        setInViewer(true);
+        pack = new CopyOnWriteArrayList<>();
+        web.loadUrl(BASE + "web/pack.html?name=" + enc("Nowa paczka ZIP") + (uris.isEmpty() ? "&start=1" : ""));
+        addToPack(uris);
+    }
+
+    private void addToPack(List<Uri> uris) {
+        List<PackItem> list = pack;
+        if (list == null || uris.isEmpty()) return;
+        js("window.onPackBusy && onPackBusy()");
+        io.execute(() -> {
+            for (Uri u : uris) {
+                boolean known = !"content".equals(u.getScheme());
+                for (PackItem p : list) known |= p.file.uri.equals(u);
+                if (known) continue;
+                if (list.size() >= MAX_PACK_FILES) {
+                    toast("W jednej paczce może być najwyżej " + MAX_PACK_FILES + " plików");
+                    break;
+                }
+                list.add(new PackItem(u));
+            }
+            js("window.onPackChanged && onPackChanged()");
+        });
+    }
+
+    private void packAdd() {
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType("*/*");
+        i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+        startScanActivity(i, REQ_PACK_ADD);
+    }
+
+    private void zipResult(int request, boolean ok, Intent data) {
+        if (!ok || data == null) return;
+        if (request == REQ_PACK_ADD) {
+            addToPack(urisOf(data));
+            return;
+        }
+        Uri u = data.getData();
+        Opened o = current;
+        if (u == null) return;
+        if (o == null) {
+            toast("Otwórz paczkę jeszcze raz i spróbuj ponownie");
+        } else if (request == REQ_ZIP_SAVE) {
+            saveCopy(o, u);
+        } else {
+            unpack(o, u);
+        }
+    }
+
+    /** Tworzy paczkę w pamięci aplikacji, dopisuje ją do ostatnich i pokazuje jej zawartość. */
+    private void makePack(String name, boolean share) {
+        List<PackItem> list = pack;
+        if (list == null || list.isEmpty()) return;
+        zipCancelled = false;
+        String title = Zips.fileName(name, "Paczka") + ".zip";
+        io.execute(() -> {
+            String id = Recents.newId();
+            File tmp = new File(childDir, id + ".tmp");
+            long[] shown = {0};
+            try {
+                Zips.pack(list, tmp, done -> {
+                    long now = System.currentTimeMillis();
+                    if (now - shown[0] > 120) {
+                        shown[0] = now;
+                        js("window.onPackProgress && onPackProgress(" + done + ")");
+                    }
+                    return !zipCancelled;
+                });
+                // duża paczka zostaje w pamięci podręcznej – na liście ostatnich trzymamy tylko mniejsze kopie
+                boolean keep = tmp.length() <= MAX_COPY;
+                File f = new File(keep ? Recents.copiesDir(this) : childDir, id + ".bin");
+                if (!tmp.renameTo(f)) throw new IOException("Błąd zapisu");
+                Opened o = new Opened();
+                o.local = f;
+                o.name = title;
+                o.size = f.length();
+                o.modified = f.lastModified();
+                o.type = "zip";
+                o.mime = "application/zip";
+                o.token = Recents.newId();
+                o.source = "Paczka utworzona w aplikacji";
+                if (keep) {
+                    Recents.Item it = new Recents.Item();
+                    it.id = o.recentId = id;
+                    it.name = title;
+                    it.size = o.size;
+                    it.type = o.type;
+                    it.mime = o.mime;
+                    it.local = f.getName();
+                    it.time = System.currentTimeMillis();
+                    recents.put(it);
+                } else {
+                    toast("Paczka jest duża i nie trafi na listę ostatnich – zapisz ją w telefonie.");
+                }
+                main.post(() -> {
+                    if (pack != list) return; // w międzyczasie otwarto coś innego
+                    current = o;
+                    showViewer(o);
+                    if (share) share();
+                });
+            } catch (CancellationException e) {
+                js("window.onPackChanged && onPackChanged()");
+            } catch (Zips.SourceException e) {
+                js("window.onPackFailed && onPackFailed(" + JSONObject.quote("Nie można odczytać pliku „" + e.file + "”. Usuń go z listy albo wybierz ponownie.") + ")");
+            } catch (IOException | RuntimeException e) {
+                js("window.onPackFailed && onPackFailed(" + JSONObject.quote("Nie udało się utworzyć paczki – sprawdź wolne miejsce w telefonie.") + ")");
+            } finally {
+                deleteQuietly(tmp);
+            }
+        });
+    }
+
+    private void pickSaveCopy() {
+        Opened o = current;
+        if (o == null) return;
+        Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType(o.mime);
+        i.putExtra(Intent.EXTRA_TITLE, o.name);
+        startScanActivity(i, REQ_ZIP_SAVE);
+    }
+
+    private void saveCopy(Opened o, Uri dst) {
+        js("window.onZipBusy && onZipBusy('Zapisuję…')");
+        io.execute(() -> {
+            try {
+                Scans.write(getContentResolver(), openCurrent(o), dst);
+                toast("Zapisano w telefonie");
+            } catch (IOException | RuntimeException e) {
+                deleteDocument(dst);
+                toast("Nie udało się zapisać pliku. Sprawdź wolne miejsce albo wybierz inne miejsce zapisu.");
+            }
+            js("window.onZipDone && onZipDone()");
+        });
+    }
+
+    private void deleteDocument(Uri u) {
+        try {
+            DocumentsContract.deleteDocument(getContentResolver(), u);
+        } catch (Exception ignored) {
+            // dostawca nie pozwala usuwać – zostaje niedokończony plik
+        }
+    }
+
+    private void pickUnpack(String charset) {
+        unzipCharset = charset;
+        startScanActivity(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), REQ_UNZIP);
+    }
+
+    /** Rozpakowuje archiwum do nowego folderu o jego nazwie; po błędzie ten folder jest usuwany. */
+    private void unpack(Opened o, Uri tree) {
+        Charset cs = zipCharset(unzipCharset == null ? "UTF-8" : unzipCharset);
+        zipCancelled = false;
+        js("window.onZipBusy && onZipBusy('Rozpakowuję…')");
+        io.execute(() -> {
+            Uri root = null;
+            String failed = null;
+            try {
+                Uri parent = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree));
+                String folder = Zips.fileName(o.name.replaceFirst("(?i)\\.zip$", ""), "Archiwum");
+                root = DocumentsContract.createDocument(getContentResolver(), parent, DocumentsContract.Document.MIME_TYPE_DIR, folder);
+                if (root == null) throw new IOException("Brak dostępu");
+                long[] shown = {0};
+                int n = Zips.unpack(openCurrent(o), cs == null ? StandardCharsets.UTF_8 : cs, new TreeTarget(root), done -> {
+                    long now = System.currentTimeMillis();
+                    if (now - shown[0] > 120) {
+                        shown[0] = now;
+                        js("window.onZipProgress && onZipProgress(" + done + ")");
+                    }
+                    return !zipCancelled;
+                });
+                js("window.onUnpacked && onUnpacked(" + n + ", " + JSONObject.quote(documentName(root, folder)) + ")");
+                return;
+            } catch (CancellationException e) {
+                failed = "Przerwano rozpakowywanie";
+            } catch (ZipException | EOFException e) {
+                String m = e.getMessage() == null ? "" : e.getMessage();
+                failed = m.contains("encrypt") ? "Archiwum jest zaszyfrowane hasłem – nie można go rozpakować"
+                        : "Nie udało się rozpakować – archiwum jest uszkodzone albo nietypowe";
+            } catch (IOException | RuntimeException e) {
+                failed = "Nie udało się rozpakować – sprawdź wolne miejsce albo wybierz inny folder";
+            }
+            if (root != null) deleteDocument(root);
+            toast(failed);
+            js("window.onZipDone && onZipDone()");
+        });
+    }
+
+    /** Nazwa nadana przez system – gdy folder już istniał, np. „Umowy (1)”. */
+    private String documentName(Uri u, String fallback) {
+        Opened o = new Opened();
+        o.uri = u;
+        queryMeta(o);
+        return o.name == null || o.name.contains(":") ? fallback : o.name;
+    }
+
+    private final class TreeTarget implements Zips.Target {
+        private final Map<String, Uri> folders = new HashMap<>();
+
+        TreeTarget(Uri root) {
+            folders.put("", root);
+        }
+
+        private Uri make(String path) throws IOException {
+            Uri u = folders.get(path);
+            if (u != null) return u;
+            int slash = path.lastIndexOf('/');
+            u = DocumentsContract.createDocument(getContentResolver(), make(slash < 0 ? "" : path.substring(0, slash)),
+                    DocumentsContract.Document.MIME_TYPE_DIR, path.substring(slash + 1));
+            if (u == null) throw new IOException("Brak dostępu");
+            folders.put(path, u);
+            return u;
+        }
+
+        @Override
+        public void folder(String path) throws IOException {
+            make(path);
+        }
+
+        @Override
+        public OutputStream create(String path) throws IOException {
+            int slash = path.lastIndexOf('/');
+            // typ ogólny – przy konkretnym system dopisuje do nazwy rozszerzenie
+            Uri u = DocumentsContract.createDocument(getContentResolver(), make(slash < 0 ? "" : path.substring(0, slash)),
+                    "application/octet-stream", path.substring(slash + 1));
+            OutputStream os = u == null ? null : getContentResolver().openOutputStream(u);
+            if (os == null) throw new IOException("Brak dostępu");
+            return new BufferedOutputStream(os, 64 * 1024);
+        }
+    }
+
+    /** Adres pliku z listy ostatnich do przekazania dalej; null, gdy kopii już nie ma. */
+    private Uri recentUri(Recents.Item it) {
+        if (it == null) return null;
+        if (it.local == null) return it.uri == null ? null : Uri.parse(it.uri);
+        File f = new File(Recents.copiesDir(this), it.local);
+        return f.isFile() ? FilesProvider.uriFor(this, f, it.name) : null;
+    }
+
     private static String baseName(String path) {
         String p = path.endsWith("/") ? path.substring(0, path.length() - 1) : path;
         return p.substring(p.lastIndexOf('/') + 1);
@@ -1037,15 +1352,17 @@ public class MainActivity extends Activity {
 
     private void share() {
         Opened o = current;
-        if (o == null) return;
-        Uri u = shareableUri(o);
+        if (o != null) shareUri(shareableUri(o), o.name, o.mime);
+    }
+
+    private void shareUri(Uri u, String name, String mime) {
         Intent s = new Intent(Intent.ACTION_SEND);
-        s.setType(o.mime);
+        s.setType(mime);
         s.putExtra(Intent.EXTRA_STREAM, u);
-        s.setClipData(ClipData.newRawUri(o.name, u));
+        s.setClipData(ClipData.newRawUri(name, u));
         s.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
         try {
-            startActivity(Intent.createChooser(s, "Udostępnij: " + o.name));
+            startActivity(Intent.createChooser(s, "Udostępnij: " + name));
         } catch (Exception e) {
             toast("Nie udało się udostępnić pliku");
         }
@@ -1165,6 +1482,82 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void pickFile() {
             main.post(MainActivity.this::pickFile);
+        }
+
+        /* ---------- paczki ZIP ---------- */
+
+        /** Nowa paczka; recentId – plik z listy ostatnich, od którego zaczynamy, albo pusty napis. */
+        @JavascriptInterface
+        public void packStart(String recentId) {
+            main.post(() -> {
+                List<Uri> uris = new ArrayList<>();
+                if (recentId != null && !recentId.isEmpty()) {
+                    Uri u = recentUri(recents.get(recentId));
+                    if (u == null) {
+                        toast("Plik nie jest już dostępny");
+                        return;
+                    }
+                    uris.add(u);
+                }
+                externalLaunch = false;
+                startPack(uris);
+            });
+        }
+
+        @JavascriptInterface
+        public void packAdd() {
+            main.post(MainActivity.this::packAdd);
+        }
+
+        @JavascriptInterface
+        public String packList() {
+            JSONArray a = new JSONArray();
+            List<PackItem> list = pack;
+            if (list != null) {
+                for (PackItem p : list) {
+                    try {
+                        a.put(new JSONObject().put("id", p.id).put("name", p.file.name).put("size", p.file.size));
+                    } catch (JSONException ignored) {
+                    }
+                }
+            }
+            return a.toString();
+        }
+
+        @JavascriptInterface
+        public void packRemove(String id) {
+            List<PackItem> list = pack;
+            if (list != null) for (PackItem p : list) if (p.id.equals(id)) list.remove(p);
+        }
+
+        @JavascriptInterface
+        public void packMake(String name, boolean share) {
+            main.post(() -> makePack(name, share));
+        }
+
+        @JavascriptInterface
+        public void zipCancel() {
+            zipCancelled = true;
+        }
+
+        @JavascriptInterface
+        public void zipSave() {
+            main.post(MainActivity.this::pickSaveCopy);
+        }
+
+        @JavascriptInterface
+        public void zipUnpack(String charset) {
+            main.post(() -> pickUnpack(charset));
+        }
+
+        @JavascriptInterface
+        public void shareRecent(String id) {
+            main.post(() -> {
+                Recents.Item it = recents.get(id);
+                Uri u = recentUri(it);
+                if (u == null) toast("Plik nie jest już dostępny");
+                else shareUri(u, it.name, FileTypes.mimeFor(it.name, it.type, it.mime));
+            });
         }
 
         /* ---------- skanowanie ---------- */
