@@ -33,7 +33,9 @@ class ScanCam {
     this.small = document.createElement('canvas');
     this.video.addEventListener('playing', () => { this.video.classList.add('on'); this.shutter.disabled = this.taking; });
     document.body.append(this.el);
-    this.pop = UI.pushOverlay(() => this.close());
+    // „wstecz” zdejmuje nakładkę, zanim ją zamknie – gdy zamknięcie musi poczekać, zakładamy ją znowu
+    const back = () => { if (this.taking) this.pop = UI.pushOverlay(back); this.close(); };
+    this.pop = UI.pushOverlay(back);
     // w tle aparat musi być zwolniony dla innych aplikacji
     this.onVisible = () => {
       if (document.hidden) this.stop();
@@ -190,7 +192,7 @@ class ScanCam {
     const v = this.video, hint = this.quad && { quad: this.quad, ratio: v.videoWidth / v.videoHeight };
     try {
       const blob = await this.photo();
-      this.hint.textContent = 'Zapisuję zdjęcie…';
+      this.hint.textContent = this.closing ? 'Kończę zapisywać zdjęcie…' : 'Zapisuję zdjęcie…';
       await this.shoot(blob, hint);
       this.setCount(this.count + 1);
     } catch (e) {
@@ -200,10 +202,18 @@ class ScanCam {
     this.taking = false;
     this.el.classList.remove('taking');
     this.shutter.disabled = !this.stream;
+    if (this.closing) this.close();
   }
 
   close() {
     if (!this.el.isConnected) return;
+    // zdjęcie w toku najpierw dokończymy: strona nie przepadnie i nie pomiesza się z zapisem skanu
+    if (this.taking) {
+      this.closing = true;
+      this.ready.disabled = true;
+      this.hint.textContent = 'Kończę zapisywać zdjęcie…';
+      return;
+    }
     this.stop();
     document.removeEventListener('visibilitychange', this.onVisible);
     this.el.remove();
