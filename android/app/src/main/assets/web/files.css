@@ -1,0 +1,21 @@
+/* Wspólne dla list plików: ekran główny i folder. */
+.chips { display: flex; gap: 8px; overflow-x: auto; margin-top: 18px; scrollbar-width: none; }
+.chips::-webkit-scrollbar { display: none; }
+.chips[hidden] { display: none; }
+.chips button {
+  flex: none; min-height: 46px; padding: 0 17px; border-radius: 23px;
+  border: 1px solid var(--border); background: var(--card); font-size: 14.5px; font-weight: 600;
+}
+.chips button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+h3.day { font-size: 13px; font-weight: 600; color: var(--muted); margin: 14px 4px 8px; }
+.row {
+  display: flex; align-items: center; gap: 13px; min-height: 68px; padding: 8px 4px 8px 13px; margin-bottom: 8px;
+  background: var(--card); border: 1px solid var(--border); border-radius: 16px;
+}
+.row:active { background: var(--accent-soft); }
+.row .open { flex: 1; min-width: 0; border: 0; background: none; padding: 6px 0; text-align: left; display: flex; align-items: center; gap: 13px; }
+.row .t { flex: 1; min-width: 0; }
+.row .nm { font-size: 16px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row .meta { font-size: 13px; color: var(--muted); margin-top: 3px; }
+.row .ibtn { color: var(--muted); }
+.empty { color: var(--muted); font-size: 14.5px; line-height: 1.5; padding: 18px 16px; background: var(--card); border: 1px solid var(--border); border-radius: 16px; margin-top: 12px; }

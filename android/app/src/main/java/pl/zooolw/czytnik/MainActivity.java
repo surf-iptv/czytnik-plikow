@@ -66,6 +66,7 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.HashMap;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -91,6 +92,7 @@ public class MainActivity extends Activity {
     /** Zgoda na aparat: dla podglądu na żywo na stronie skanu albo dla systemowej aplikacji Aparat. */
     private static final int REQ_CAMERA_LIVE = 6, REQ_CAMERA_APP = 7;
     private static final int REQ_PACK_ADD = 8, REQ_ZIP_SAVE = 9, REQ_UNZIP = 10;
+    private static final int REQ_FOLDER_ADD = 11, REQ_ALL_FILES = 12;
     private static final int MAX_PACK_FILES = 500;
     private static final int MAX_SCAN_PAGES = 100;
     private FrameLayout contentRoot;
@@ -141,6 +143,11 @@ public class MainActivity extends Activity {
     /** Użytkownik przerwał pakowanie albo rozpakowywanie. */
     private volatile boolean zipCancelled;
     private String unzipCharset;
+    private Folders folders;
+    /** Miejsce przeglądania folderu (JSON strony folder.html); null, gdy nie przeglądamy. Wstecz z pliku wraca właśnie tam. */
+    private volatile String folderPlace;
+    /** Na wierzchu jest lista plików folderu, a nie plik z niej otwarty. */
+    private boolean onFolder;
     /** Zdjęcie z podglądu na żywo, właśnie przekazywane przez stronę. */
     private File scanShot;
     /** Prośba strony skanu o aparat, czekająca na odpowiedź użytkownika. */
@@ -153,6 +160,7 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         recents = new Recents(this);
+        folders = new Folders(this);
         childDir = Recents.childrenDir(this, Recents.newId());
 
         web = new WebView(this);
@@ -184,6 +192,8 @@ public class MainActivity extends Activity {
             showScan(false);
         } else if (savedInstanceState != null && savedInstanceState.getParcelableArrayList("pack") != null) {
             startPack(savedInstanceState.<Uri>getParcelableArrayList("pack"));
+        } else if (savedInstanceState != null && savedInstanceState.getString("folder") != null) {
+            showFolder(savedInstanceState.getString("folder"));
         } else {
             handleIntent(getIntent());
         }
@@ -192,6 +202,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
+        if (folderPlace != null) out.putString("folder", folderPlace);
         List<PackItem> chosen = pack;
         if (chosen != null) {
             ArrayList<Uri> uris = new ArrayList<>();
@@ -257,6 +268,12 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onResume() {
+        super.onResume();
+        if (onFolder) js("window.onFolderResume && onFolderResume()");
+    }
+
+    @Override
     protected void onDestroy() {
         if (backCallbackRegistered && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(backCallback);
@@ -277,6 +294,7 @@ public class MainActivity extends Activity {
     /* ------------------------------------------------------------------ */
 
     private void handleIntent(Intent intent) {
+        folderPlace = null;
         Uri uri = null;
         String action = intent == null ? null : intent.getAction();
         if (Intent.ACTION_VIEW.equals(action)) {
@@ -314,6 +332,7 @@ public class MainActivity extends Activity {
 
     private void loadHome() {
         setInViewer(false);
+        folderPlace = null;
         web.getSettings().setMediaPlaybackRequiresUserGesture(true);
         current = null;
         parents.clear();
@@ -325,6 +344,7 @@ public class MainActivity extends Activity {
     private void setInViewer(boolean viewer) {
         zipCancelled = true; // przejście do innej strony przerywa pakowanie i rozpakowywanie
         pack = null;
+        onFolder = false;
         inViewer = viewer;
         overlayOpen = false;
         updateBackInterception();
@@ -347,6 +367,10 @@ public class MainActivity extends Activity {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == REQ_PACK_ADD || requestCode == REQ_ZIP_SAVE || requestCode == REQ_UNZIP) {
             zipResult(requestCode, resultCode == RESULT_OK, data);
+            return;
+        }
+        if (requestCode == REQ_FOLDER_ADD || requestCode == REQ_ALL_FILES) {
+            folderResult(requestCode, resultCode == RESULT_OK, data);
             return;
         }
         if (requestCode != REQ_PICK) {
@@ -388,7 +412,7 @@ public class MainActivity extends Activity {
             } catch (SecurityException | IOException e) {
                 main.post(() -> {
                     toast("Nie można odczytać pliku – brak dostępu albo plik został usunięty.");
-                    if (externalLaunch) finish(); else loadHome();
+                    if (externalLaunch) finish(); else leaveFile();
                 });
                 return;
             }
@@ -501,6 +525,10 @@ public class MainActivity extends Activity {
     }
 
     private boolean hasPersisted(Uri uri) {
+        if ("file".equals(uri.getScheme())) return Folders.shared(uri.getPath()) != null;
+        if (DocumentsContract.isTreeUri(uri)) { // plik z folderu wskazanego przez użytkownika
+            uri = DocumentsContract.buildTreeDocumentUri(uri.getAuthority(), DocumentsContract.getTreeDocumentId(uri));
+        }
         for (UriPermission p : getContentResolver().getPersistedUriPermissions()) {
             if (p.getUri().equals(uri) && p.isReadPermission()) return true;
         }
@@ -531,6 +559,13 @@ public class MainActivity extends Activity {
     private void queryMeta(Opened o) {
         o.name = null;
         o.size = -1;
+        File shared = "file".equals(o.uri.getScheme()) ? Folders.shared(o.uri.getPath()) : null;
+        if (shared != null) {
+            o.name = shared.getName();
+            o.size = shared.length();
+            o.modified = shared.lastModified();
+            return;
+        }
         try (Cursor c = getContentResolver().query(o.uri, null, null, null, null)) {
             if (c != null && c.moveToFirst()) {
                 int n = c.getColumnIndex(OpenableColumns.DISPLAY_NAME);
@@ -549,6 +584,7 @@ public class MainActivity extends Activity {
     }
 
     private static String sourceName(Uri uri) {
+        if ("file".equals(uri.getScheme())) return "Pamięć urządzenia";
         String a = uri.getAuthority();
         if (a == null) return null;
         if (a.equals("com.android.externalstorage.documents")) return "Pamięć urządzenia";
@@ -911,8 +947,85 @@ public class MainActivity extends Activity {
             showViewer(current);
             return;
         }
-        if (inViewer && !externalLaunch) loadHome();
+        if (inViewer && !externalLaunch) leaveFile();
         else finish();
+    }
+
+    /** Po zamknięciu pliku otwartego z folderu wracamy do folderu, w innym wypadku na ekran główny. */
+    private void leaveFile() {
+        if (folderPlace != null && !onFolder) showFolder(folderPlace);
+        else loadHome();
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Przeglądanie folderów (folder.html)                                 */
+    /* ------------------------------------------------------------------ */
+
+    private void showFolder(String place) {
+        endScan();
+        current = null;
+        parents.clear();
+        externalLaunch = false;
+        setInViewer(true);
+        folderPlace = place;
+        onFolder = true;
+        web.loadUrl(BASE + "web/folder.html");
+    }
+
+    private void openFolder(String id, String name) {
+        try {
+            showFolder(new JSONObject().put("root", id).put("name", name).toString());
+        } catch (JSONException ignored) {
+        }
+    }
+
+    private void pickFolder(boolean downloads) {
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+        i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        if (downloads) {
+            i.putExtra(DocumentsContract.EXTRA_INITIAL_URI,
+                    DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Download"));
+        }
+        startScanActivity(i, REQ_FOLDER_ADD);
+    }
+
+    /** Ekran ustawień Androida z przełącznikiem dostępu do wszystkich plików. */
+    private void askAllFiles() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return;
+        try {
+            startActivityForResult(new Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                    Uri.fromParts("package", getPackageName(), null)), REQ_ALL_FILES);
+        } catch (ActivityNotFoundException e) {
+            startScanActivity(new Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION), REQ_ALL_FILES);
+        }
+    }
+
+    private void folderResult(int request, boolean ok, Intent data) {
+        if (request == REQ_ALL_FILES) { // ten ekran nie zwraca wyniku – sprawdzamy sami
+            if (Folders.allFilesAllowed()) openFolder(Folders.DOWNLOADS, "Pobrane");
+            else toast("Bez tej zgody Android nie pokaże folderu Pobrane");
+            return;
+        }
+        Uri tree = data == null ? null : data.getData();
+        if (!ok || tree == null) return;
+        try {
+            getContentResolver().takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            String id = folders.add(tree);
+            JSONArray a = folders.saved();
+            for (int i = 0; i < a.length(); i++) {
+                JSONObject o = a.getJSONObject(i);
+                if (o.getString("id").equals(id)) openFolder(id, o.getString("name"));
+            }
+        } catch (SecurityException | JSONException e) {
+            toast("Nie udało się dodać tego folderu");
+        }
+    }
+
+    /** Adres do przekazania innym aplikacjom: ścieżek z dysku system nie pozwala wysyłać wprost. */
+    private Uri outside(Uri u) {
+        if (u == null || !"file".equals(u.getScheme())) return u;
+        File f = Folders.shared(u.getPath());
+        return f == null || !f.isFile() ? null : FilesProvider.sharedUri(this, f);
     }
 
     /* ------------------------------------------------------------------ */
@@ -1223,7 +1336,7 @@ public class MainActivity extends Activity {
     /** Adres pliku z listy ostatnich do przekazania dalej; null, gdy kopii już nie ma. */
     private Uri recentUri(Recents.Item it) {
         if (it == null) return null;
-        if (it.local == null) return it.uri == null ? null : Uri.parse(it.uri);
+        if (it.local == null) return it.uri == null ? null : outside(Uri.parse(it.uri));
         File f = new File(Recents.copiesDir(this), it.local);
         return f.isFile() ? FilesProvider.uriFor(this, f, it.name) : null;
     }
@@ -1345,7 +1458,7 @@ public class MainActivity extends Activity {
     /** Adres pliku, który można przekazać innej aplikacji. */
     private Uri shareableUri(Opened o) {
         if (o.local != null && o.local.isFile()) return FilesProvider.uriFor(this, o.local, o.name);
-        return o.uri;
+        return outside(o.uri);
     }
 
     private void share() {
@@ -1354,6 +1467,10 @@ public class MainActivity extends Activity {
     }
 
     private void shareUri(Uri u, String name, String mime) {
+        if (u == null) {
+            toast("Plik nie jest już dostępny");
+            return;
+        }
         Intent s = new Intent(Intent.ACTION_SEND);
         s.setType(mime);
         s.putExtra(Intent.EXTRA_STREAM, u);
@@ -1480,6 +1597,93 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void pickFile() {
             main.post(MainActivity.this::pickFile);
+        }
+
+        /* ---------- foldery ---------- */
+
+        /** Foldery na ekran główny; „Pobrane” zawsze pierwsze. */
+        @JavascriptInterface
+        public String folders() {
+            JSONArray out = new JSONArray(), a = folders.saved();
+            try {
+                out.put(new JSONObject().put("id", Folders.DOWNLOADS).put("name", "Pobrane"));
+                for (int i = 0; i < a.length(); i++) {
+                    JSONObject o = a.getJSONObject(i);
+                    if (!o.getString("id").equals(Folders.DOWNLOADS)) out.put(new JSONObject().put("id", o.getString("id")).put("name", o.getString("name")));
+                }
+            } catch (JSONException ignored) {
+            }
+            return out.toString();
+        }
+
+        /** Otwiera folder; false – najpierw potrzebna jest zgoda na dostęp do wszystkich plików. */
+        @JavascriptInterface
+        public boolean folderOpen(String id, String name) {
+            if (!folders.has(id)) {
+                if (!Folders.DOWNLOADS.equals(id)) return true;
+                if (Folders.direct()) return false;
+                main.post(() -> pickFolder(true));
+                return true;
+            }
+            main.post(() -> openFolder(id, name));
+            return true;
+        }
+
+        @JavascriptInterface
+        public void folderAllow() {
+            main.post(MainActivity.this::askAllFiles);
+        }
+
+        @JavascriptInterface
+        public void folderAdd() {
+            main.post(() -> pickFolder(false));
+        }
+
+        @JavascriptInterface
+        public void folderRemove(String id) {
+            folders.remove(id, recents);
+        }
+
+        @JavascriptInterface
+        public String folderPlace() {
+            return folderPlace;
+        }
+
+        /** Strona zapamiętuje podfolder i przewinięcie, żeby Wstecz z pliku wrócił w to samo miejsce. */
+        @JavascriptInterface
+        public void folderKeep(String place) {
+            if (folderPlace != null) folderPlace = place;
+        }
+
+        @JavascriptInterface
+        public void folderList(String id, String doc) {
+            io.execute(() -> {
+                String json = null;
+                try {
+                    json = folders.list(id, doc).toString();
+                } catch (IOException | JSONException | RuntimeException ignored) {
+                    // strona pokaże, że folder jest niedostępny
+                }
+                js("window.onFolderList && onFolderList(" + JSONObject.quote(id) + "," + JSONObject.quote(doc) + "," + json + ")");
+            });
+        }
+
+        @JavascriptInterface
+        public void folderFile(String id, String doc, String action, String name) {
+            main.post(() -> {
+                Uri u = folders.fileUri(id, doc);
+                if (u == null) {
+                    toast("Plik nie jest już dostępny");
+                } else if (action.equals("share")) {
+                    shareUri(outside(u), name, FileTypes.mimeFor(name, FileTypes.byName(name, null), null));
+                } else if (action.equals("pack")) {
+                    Uri out = outside(u);
+                    if (out != null) startPack(Collections.singletonList(out));
+                } else {
+                    web.evaluateJavascript("window.showOpening && showOpening(" + JSONObject.quote(name) + ")", null);
+                    openUri(u, null, false);
+                }
+            });
         }
 
         /* ---------- paczki ZIP ---------- */
@@ -1988,7 +2192,8 @@ public class MainActivity extends Activity {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
-        if (intent != null && (Intent.ACTION_VIEW.equals(intent.getAction()) || Intent.ACTION_SEND.equals(intent.getAction()))) {
+        if (intent != null && (Intent.ACTION_VIEW.equals(intent.getAction()) || Intent.ACTION_SEND.equals(intent.getAction())
+                || Intent.ACTION_SEND_MULTIPLE.equals(intent.getAction()))) {
             handleIntent(intent);
         }
     }

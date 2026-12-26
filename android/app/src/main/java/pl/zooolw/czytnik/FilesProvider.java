@@ -27,6 +27,7 @@ public class FilesProvider extends ContentProvider {
     /**
      * Adresy: /k/&lt;kopia&gt;/&lt;nazwa&gt; – kopie z listy ostatnich,
      *         /t/&lt;okno&gt;/&lt;plik&gt;/&lt;nazwa&gt; – pliki wyjęte z archiwów i załączników,
+     *         /f/&lt;ścieżka&gt;/&lt;nazwa&gt; – pliki z pamięci telefonu otwarte z folderu Pobrane,
      *         /s/&lt;skan&gt;/&lt;foto-….jpg&gt; – puste miejsce na zdjęcie z aparatu; jedyny adres do zapisu.
      */
     static Uri uriFor(Context c, File f, String displayName) {
@@ -38,6 +39,11 @@ public class FilesProvider extends ContentProvider {
             b.appendPath("t").appendPath(parent == null ? "" : parent.getName()).appendPath(f.getName());
         }
         return b.appendPath(displayName == null ? f.getName() : displayName).build();
+    }
+
+    static Uri sharedUri(Context c, File f) {
+        return new Uri.Builder().scheme("content").authority(authority(c))
+                .appendPath("f").appendPath(f.getPath()).appendPath(f.getName()).build();
     }
 
     static Uri photoUri(Context c, String scan, File f) {
@@ -64,6 +70,8 @@ public class FilesProvider extends ContentProvider {
             f = new File(Recents.copiesDir(getContext()), seg.get(1));
         } else if (seg.size() >= 4 && "t".equals(seg.get(0)) && safe(seg.get(1)) && safe(seg.get(2))) {
             f = new File(new File(new File(getContext().getCacheDir(), "otwarte"), seg.get(1)), seg.get(2));
+        } else if (seg.size() == 3 && "f".equals(seg.get(0))) {
+            f = Folders.shared(seg.get(1));
         }
         return f != null && f.isFile() ? f : photoFor(uri);
     }

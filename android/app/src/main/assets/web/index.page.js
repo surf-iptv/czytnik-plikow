@@ -1,15 +1,5 @@
 /* Skrypt strony index.html (wydzielony z HTML – Content-Security-Policy blokuje skrypty inline). */
   'use strict';
-  const DOCS = ['docx', 'odt', 'rtf', 'epub', 'md', 'html', 'text'];
-  const SHEETS = ['sheet', 'csv', 'ath'];
-  const FILTERS = [
-    ['Wszystkie', () => true],
-    ['PDF', (t) => t === 'pdf'],
-    ['Dokumenty', (t) => DOCS.includes(t)],
-    ['Arkusze i kosztorysy', (t) => SHEETS.includes(t)],
-    ['Faktury i XML', (t) => t === 'xml'],
-    ['Inne', (t) => !['pdf', 'xml', ...SHEETS, ...DOCS].includes(t)],
-  ];
   let filter = 0, query = '';
 
   UI.bar({
@@ -35,23 +25,28 @@
   const packBtn = document.getElementById('packBtn');
   packBtn.innerHTML = icon('zip') + 'Spakuj do ZIP';
   packBtn.onclick = () => (Bridge ? Bridge.packStart('') : UI.toast('Pakowanie działa w aplikacji'));
+  /* ---------- foldery ---------- */
+  function renderFolders() {
+    let items = [];
+    try { items = Bridge ? JSON.parse(Bridge.folders()) : [{ id: 'downloads', name: 'Pobrane' }]; } catch (e) { items = []; }
+    document.getElementById('folders').replaceChildren(
+      ...items.map((f) => h('button', { html: icon('folder'), onclick: () => openFolder(f) }, h('span', { text: f.name }))),
+      h('button', { class: 'add', html: icon('plus'), onclick: () => (Bridge ? Bridge.folderAdd() : UI.toast('Foldery działają w aplikacji')) }, h('span', { text: 'Dodaj folder' })));
+  }
+  function openFolder(f) {
+    if (!Bridge) { UI.toast('Foldery działają w aplikacji'); return; }
+    if (Bridge.folderOpen(f.id, f.name)) return;
+    UI.dialog({
+      title: 'Zgoda na folder Pobrane',
+      body: 'Android pokaże ekran ustawień. Włącz na nim dostęp do wszystkich plików dla Czytnika plików, a potem wróć przyciskiem Wstecz. Aplikacja tylko odczytuje pliki i nigdzie ich nie wysyła.',
+      buttons: [{ label: 'Nie teraz' }, { label: 'Przejdź do ustawień', primary: true, action: () => { Bridge.folderAllow(); } }],
+    });
+  }
+  renderFolders();
   document.getElementById('foot').innerHTML = icon('shield') + 'Działa bez internetu. Pliki nie opuszczają telefonu.';
   const chips = document.getElementById('chips');
   chips.append(...FILTERS.map(([text], i) => h('button', { text, onclick: () => { filter = i; render(); } })));
   if (Bridge && Bridge.version) document.getElementById('ver').textContent = 'Czytnik plików ' + Bridge.version();
-
-  /** Nagłówek grupy i podpis czasu, np. ['Dziś', '14:32'] albo ['Wcześniej', '3 gru'] */
-  function when(ts) {
-    const d = new Date(ts), now = new Date();
-    const hm = d.toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' });
-    const day = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
-    const diff = Math.round((day(now) - day(d)) / 86400000);
-    if (diff === 0) return ['Dziś', hm];
-    if (diff === 1) return ['Wczoraj', hm];
-    const opt = { day: 'numeric', month: 'short' };
-    if (d.getFullYear() !== now.getFullYear()) opt.year = 'numeric';
-    return ['Wcześniej', d.toLocaleDateString('pl-PL', opt)];
-  }
 
   function render() {
     let items = [];

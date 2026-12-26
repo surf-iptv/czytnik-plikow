@@ -114,6 +114,33 @@ final class FileTypes {
         }
     }
 
+    /** Rodzaj pliku po samej nazwie – do listy folderu, bez otwierania plików; null, gdy aplikacja go nie otworzy. */
+    static String byName(String name, String mime) {
+        String e = ext(name);
+        if (TEXT_EXT.contains(e)) return "text";
+        if (XML_EXT.contains(e)) return "xml";
+        switch (e) {
+            case "pdf": case "zip": case "ath": case "rtf": case "epub": case "dxf": case "odt": case "odp": case "csv": return e;
+            case "ott": return "odt";
+            case "tsv": return "csv";
+            case "docx": case "docm": case "dotx": return "docx";
+            case "xlsx": case "xlsm": case "xlsb": case "xltx": case "xls": case "xlt": case "ods": return "sheet";
+            case "pptx": case "ppsx": return "pptx";
+            case "eml": case "mht": case "mhtml": return "eml";
+            case "md": case "markdown": case "mkd": return "md";
+            case "html": case "htm": case "xhtml": return "html";
+            case "heic": case "heif": return "heic";
+            default:
+        }
+        if (IMAGE_EXT.contains(e)) return "image";
+        // plik bez rozszerzenia, np. pobrany z sieci – decyduje typ podany przez system
+        if (!e.isEmpty() || mime == null) return null;
+        if (mime.equals("application/pdf")) return "pdf";
+        if (mime.equals("application/zip")) return "zip";
+        if (mime.startsWith("image/")) return "image";
+        return mime.startsWith("text/") ? "text" : null;
+    }
+
     static String detect(InputStream raw, String name, String mime) throws IOException {
         BufferedInputStream in = new BufferedInputStream(raw, 64 * 1024);
         in.mark(64 * 1024);

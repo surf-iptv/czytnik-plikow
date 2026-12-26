@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self' blob: data:; media-src 'self' blob: data:; connect-src 'self' blob: data:; worker-src 'self' blob:; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Folder</title>
+<link rel="stylesheet" href="common.css">
+<link rel="stylesheet" href="files.css">
+<style>
+  #main { padding: 0 16px 30px; }
+  #main > * { max-width: 720px; margin-left: auto; margin-right: auto; }
+  .chips { margin: 12px auto; }
+  .row .dir { flex: none; width: 40px; height: 40px; border-radius: 12px; background: #e9b949; display: grid; place-items: center; }
+  .row .dir svg { width: 24px; height: 24px; fill: #fff; }
+  .row .go { color: var(--muted); padding-right: 12px; font-size: 22px; }
+  .hid { color: var(--muted); font-size: 13px; text-align: center; margin-top: 16px; }
+  .more { display: flex; width: 100%; justify-content: center; min-height: 50px; margin-top: 6px; }
+</style>
+</head>
+<body>
+<div class="main" id="main">
+  <div class="chips" id="chips" role="group" aria-label="Rodzaj plików" hidden></div>
+  <div id="list"></div>
+  <div class="hid" id="hid"></div>
+</div>
+<script src="common.js"></script>
+<script src="fileicons.js"></script>
+<script src="files.js"></script>
+<script src="folder.page.js"></script>
+</body>
+</html>

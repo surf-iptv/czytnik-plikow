@@ -38,6 +38,9 @@ Nieobsługiwane (z jasnym komunikatem i przyciskiem „Otwórz w innej aplikacji
   kolejne strony pod rząd. Czytnik prostuje kartkę i usuwa cienie (tryby: dokument, czarno-biały, oryginał), brzegi można poprawić
   palcem. Zdjęcia można też dodać z galerii albo zrobić aplikacją Aparat. Zmiana kolejności, obrót, zapis do PDF, JPG albo PNG.
   Wszystko dzieje się w telefonie. O zgodę na aparat aplikacja pyta przy pierwszym skanie; bez niej działa dodawanie zdjęć z telefonu.
+- **Foldery** – „Pobrane” i foldery dodane przyciskiem „Dodaj folder”: podfoldery i wszystkie pliki, które aplikacja otwiera (od najnowszych
+  albo według nazwy), z filtrami i szukaniem. Wstecz z pliku wraca w to samo miejsce listy. Od Androida 11 folder Pobrane wymaga włączenia
+  w ustawieniach dostępu do wszystkich plików (`MANAGE_EXTERNAL_STORAGE`); pozostałe foldery wskazuje się w oknie systemowym, bez tej zgody.
 - **Spakuj do ZIP** – wybór plików (z telefonu, z listy ostatnich albo „Udostępnij → Czytnik plików” kilku plików naraz), nazwa i paczka gotowa
   do udostępnienia lub zapisania w telefonie. Paczka do 150 MB zostaje na liście ostatnich, więc można ją udostępnić później.
   Na dole otwartej paczki są przyciski **Udostępnij**, **Zapisz** i **Rozpakuj** (do nowego folderu w wybranym miejscu). Archiwów z hasłem nie obsługuje.
