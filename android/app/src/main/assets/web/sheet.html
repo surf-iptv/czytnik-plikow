@@ -7,8 +7,8 @@
 <title>Arkusz</title>
 <link rel="stylesheet" href="common.css">
 <style>
-  body { --tabs-h: 0px; --info-h: 0px; }
-  #main { bottom: calc(var(--tabs-h) + var(--info-h)); background: #fff; }
+  body { --tabs-h: 0px; --info-h: 52px; }
+  #main { top: calc(var(--bar-h) + var(--info-h)); bottom: var(--tabs-h); background: #fff; }
   table.grid {
     border-collapse: separate; border-spacing: 0; table-layout: fixed;
     font: 13px/1.3 Roboto, Arial, sans-serif; color: #111; background: #fff;
@@ -34,7 +34,7 @@
   td.spill { overflow: visible; position: relative; text-overflow: clip; }
   td.wrap { white-space: pre-wrap; overflow-wrap: anywhere; vertical-align: top; }
   td.ml { white-space: pre-line; vertical-align: top; }
-  td.sel { outline: 2px solid #1a73e8; outline-offset: -2px; }
+  td.sel { outline: 2px solid #2f6fed; outline-offset: -2px; background: #eaf1fe !important; }
   td.hit { background: #fff1a6 !important; }
   td.hit.cur { background: #ffb547 !important; }
   tr.more td { text-align: center; color: #889; height: 40px; border: 0; }
@@ -46,40 +46,43 @@
   }
   .tabs button {
     flex: none; border: 0; background: none; padding: 0 16px; font-size: 14px;
-    color: var(--muted); border-top: 3px solid transparent; max-width: 60vw;
+    color: var(--muted); border-bottom: 3px solid transparent; max-width: 60vw;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
-  .tabs button.on { color: var(--accent); border-top-color: var(--accent); font-weight: 600; background: var(--accent-soft); }
+  .tabs button.on { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
   .tabs button.hid { font-style: italic; opacity: .6; }
+  /* pasek komórki: jedna linia, po stuknięciu rozwija się nad arkuszem */
   .cellinfo {
-    position: fixed; left: 0; right: 0; bottom: var(--tabs-h); min-height: 46px;
-    background: var(--card); color: var(--text); border-top: 1px solid var(--border);
-    display: flex; gap: 12px; align-items: center; padding: 6px 6px 6px 14px; font-size: 14.5px;
+    position: fixed; left: 0; right: 0; top: var(--bar-h); min-height: 52px; z-index: 20;
+    background: var(--bg); color: var(--text); border-bottom: 1px solid var(--border);
+    display: flex; gap: 8px; align-items: flex-start; padding: 5px 10px; font-size: 15px;
   }
-  .cellinfo[hidden] { display: none; }
-  .cellinfo .addr { font-weight: 700; color: var(--accent); flex: none; }
-  .cellinfo .txt { flex: 1; min-width: 0; max-height: 28vh; overflow: auto; }
-  .cellinfo .val { white-space: pre-wrap; word-break: break-word; }
-  .cellinfo .f { color: var(--muted); font-family: monospace; font-size: 13px; word-break: break-all; }
+  .cellinfo .addr, .cellinfo .txt { min-height: 41px; padding: 9px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--card); }
+  .cellinfo .addr { font-weight: 700; flex: none; min-width: 52px; text-align: center; }
+  .cellinfo .txt { flex: 1; min-width: 0; line-height: 21px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cellinfo.open .txt { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 40vh; overflow: auto; }
+  .cellinfo .f { color: var(--accent); font-family: monospace; font-size: 14px; }
+  .cellinfo .f:not(:empty) + .val::before { content: ' → '; color: var(--muted); }
+  .cellinfo .txt.hint { color: var(--muted); }
   .empty { padding: 40px 20px; text-align: center; color: #778; font-size: 15px; }
   @media print {
     .tabs, .cellinfo { display: none !important; }
     table.grid { width: var(--print-w); border-top: 1px solid #c4cad4; border-left: 1px solid #c4cad4; }
     table.grid td { border-color: #c4cad4; }
     table.grid thead, table.grid th, table.grid col:first-child, tr.more, tr.noprint { display: none; }
-    td.hit, td.hit.cur { background: #fff !important; }
+    td.hit, td.hit.cur, td.sel { background: #fff !important; outline: 0; }
   }
 </style>
 </head>
 <body>
 <div class="main" id="main"><div id="content"></div></div>
-<div class="cellinfo" id="cellinfo" hidden>
+<div class="cellinfo" id="cellinfo">
   <span class="addr" id="ciAddr"></span>
-  <div class="txt"><div class="val" id="ciVal"></div><div class="f" id="ciF"></div></div>
-  <button class="ibtn" id="ciClose" aria-label="Zamknij" style="color:var(--muted)"></button>
+  <div class="txt" id="ciTxt"><span class="f" id="ciF"></span><span class="val" id="ciVal"></span></div>
 </div>
 <div class="tabs" id="tabs" hidden></div>
 <script src="common.js"></script>
+<script src="fileicons.js"></script>
 <script src="lib/xlsx.full.min.js"></script>
 <script src="sheetview.js"></script>
 </body>

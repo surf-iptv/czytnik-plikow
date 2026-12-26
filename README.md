@@ -10,7 +10,7 @@ pliki nie są nigdzie wysyłane.
 
 | Format | Jak wygląda |
 |---|---|
-| **PDF** | strony jak w oryginale, powiększanie dwoma palcami, szukanie w tekście, spis treści, przejście do strony, PDF z hasłem |
+| **PDF** | strony jak w oryginale, powiększanie dwoma palcami, szukanie w tekście, spis treści, przejście do strony, obrót w lewo i w prawo (pasek na dole ekranu), PDF z hasłem |
 | **Word (DOCX), RTF** | widok strony (jak w Wordzie, z nagłówkiem i stopką) albo widok do czytania (tekst zawija się do ekranu) |
 | **OpenDocument tekst (ODT)** | jak DOCX – własny konwerter: style, listy, tabele, obrazy, przypisy, podział na strony |
 | **Excel (XLSX, XLSM, XLSB, XLS), ODS** | siatka z literami kolumn i numerami wierszy, zakładki arkuszy, scalone komórki, podgląd formuły po stuknięciu w komórkę, polski zapis liczb i dat |
@@ -19,6 +19,7 @@ pliki nie są nigdzie wysyłane.
 | **XML** | widok dokumentu: pola po polsku, powtarzające się rekordy jako tabele, zwijane sekcje, pliki base64 do otwarcia, dane podpisów XAdES; obok drzewo i kolorowany tekst |
 | **E-faktury KSeF** | FA(2)/FA(3) pokazana jak faktura (pozycje, VAT, do zapłaty, numer konta z „Kopiuj”) |
 | **E-sprawozdania finansowe** | jednostki inne: bilans, RZiS, zmiany w kapitale, przepływy z nazwami pozycji z ustawy o rachunkowości, najważniejsze liczby, informacja dodatkowa (PDF do otwarcia), podpisy |
+| **Kosztorysy ATH** (Norma, SEKO Prix) | działy i pozycje z podstawą, opisem i ilością; po rozwinięciu obliczenie ilości oraz robocizna, materiały i sprzęt; osobno zestawienie RMS. Ceny tylko takie, jakie są w pliku – narzutów czytnik nie przelicza |
 | **ZIP** | lista plików z folderami; każdy plik z archiwum otwiera się w czytniku |
 | **E-maile (EML, MHT)** | nadawca, odbiorcy, treść (bez skryptów i śledzących obrazków), załączniki otwierane w czytniku |
 | **EPUB** | e-booki: rozdziały, spis treści, zapamiętane miejsce czytania, tryb nocny |
@@ -33,8 +34,13 @@ Nieobsługiwane (z jasnym komunikatem i przyciskiem „Otwórz w innej aplikacji
 
 - **Otwórz plik** – wybór pliku z telefonu, Dysku Google, Pobranych itd.
 - **Otwórz za pomocą → Czytnik plików** – prosto z Gmaila, menedżera plików, WhatsAppa.
-- **Ostatnio otwierane** – lista na ekranie startowym. Pliki otwarte z innych aplikacji są zapamiętywane jako kopia (dostęp do oryginału wygasa), większe niż 150 MB – nie.
-- **Drukowanie** – menu **⋮ → Drukuj…**: drukarka albo „Zapisz jako PDF”. PDF drukuje się jako oryginał,
+- **Skanuj dokument** – aparat z podglądem na żywo: zielona ramka pokazuje kartkę jeszcze przed zrobieniem zdjęcia, można robić
+  kolejne strony pod rząd. Czytnik prostuje kartkę i usuwa cienie (tryby: dokument, czarno-biały, oryginał), brzegi można poprawić
+  palcem. Zdjęcia można też dodać z galerii albo zrobić aplikacją Aparat. Zmiana kolejności, obrót, zapis do PDF, JPG albo PNG.
+  Wszystko dzieje się w telefonie. O zgodę na aparat aplikacja pyta przy pierwszym skanie; bez niej działa dodawanie zdjęć z telefonu.
+- **Ostatnio otwierane** – lista na ekranie startowym podzielona na dni, z filtrami rodzaju plików i szukaniem po nazwie, każdy rodzaj pliku ma własną ikonę z rozszerzeniem (e-faktura KSeF też). Pliki otwarte z innych aplikacji są zapamiętywane jako kopia (dostęp do oryginału wygasa), większe niż 150 MB – nie.
+- **Drukowanie** – ikona drukarki na górnym pasku albo menu **⋮ → Drukuj…**: drukarka albo „Zapisz jako PDF”. PDF drukuje się jako oryginał
+  (obrócony w czytniku – tak, jak widać na ekranie),
   dokumenty z podziałem na kartki, arkusz dopasowany do szerokości strony (bieżąca zakładka), slajdy po jednym
   na kartce, rysunek DXF w całości na jednej stronie (bez zachowania skali). ZIP – po otwarciu pliku z archiwum.
 - Menu **⋮**: udostępnij, otwórz w innej aplikacji (np. do edycji), informacje o pliku.
@@ -66,4 +72,4 @@ Nieobsługiwane (z jasnym komunikatem i przyciskiem „Otwórz w innej aplikacji
 
 Pełne teksty licencji: `assets/web/lib/THIRD_PARTY_LICENSES.txt` (w aplikacji: ⋮ → O aplikacji → Licencje).
 
-Własne konwertery: ODT/ODP, RTF, PPTX, MIME (e-maile), KSeF, e-sprawozdania, XML jako dokument, EPUB, rysowanie DXF.
+Własne konwertery: kosztorysy ATH, ODT/ODP, RTF, PPTX, MIME (e-maile), KSeF, e-sprawozdania, XML jako dokument, EPUB, rysowanie DXF.

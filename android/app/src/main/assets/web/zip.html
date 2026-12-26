@@ -14,7 +14,7 @@
   }
   .crumbs button { border: 0; background: var(--card); color: var(--accent); border-radius: 8px; padding: 6px 10px; font-weight: 600; font-size: 13.5px; }
   .crumbs button:last-child { color: var(--text); }
-  .list { background: var(--card); margin: 0 10px; border-radius: 16px; overflow: hidden; box-shadow: 0 1px 3px rgba(0, 0, 0, .08); }
+  .list { background: var(--card); margin: 0 10px; border-radius: 16px; overflow: hidden; border: 1px solid var(--border); }
   .it { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-bottom: 1px solid var(--border); }
   .it:last-child { border-bottom: 0; }
   .it:active { background: var(--accent-soft); }
@@ -31,6 +31,7 @@
 <body>
 <div class="main" id="main"><div class="crumbs" id="crumbs"></div><div id="warn"></div><div class="list" id="list"></div></div>
 <script src="common.js"></script>
+<script src="fileicons.js"></script>
 <script src="lib/jszip.min.js"></script>
 <script src="zip.page.js"></script>
 </body>

@@ -16,14 +16,23 @@ let needsPassword = false;
 let fitMode = 'width';   // 'width' | 'page' | null (własne powiększenie)
 
 UI.bar({
-  actions: [{ icon: 'search', label: 'Szukaj', onClick: () => openFind() }],
+  actions: [
+    { icon: 'search', label: 'Szukaj', onClick: () => openFind() },
+  ],
   menu: () => {
-    const items = [{ icon: 'goto', label: 'Przejdź do strony…', onClick: gotoPage }];
+    if (!pdfDoc) return [];
+    const items = [
+      { row: [
+        { icon: 'rotateLeft', label: 'Obróć w lewo', onClick: () => rotate(-90) },
+        { icon: 'rotateRight', label: 'Obróć w prawo', onClick: () => rotate(90) },
+      ] },
+      { seg: [
+        { label: 'Szerokość', checked: fitMode === 'width', onClick: () => setFit('width') },
+        { label: 'Cała strona', checked: fitMode === 'page', onClick: () => setFit('page') },
+      ] },
+      { icon: 'goto', label: 'Przejdź do strony…', onClick: gotoPage },
+    ];
     if (outline && outline.length) items.push({ icon: 'toc', label: 'Spis treści', onClick: showOutline });
-    items.push(
-      { icon: 'fit', label: 'Dopasuj do szerokości', checked: fitMode === 'width', onClick: () => setFit('width') },
-      { icon: 'page', label: 'Cała strona', checked: fitMode === 'page', onClick: () => setFit('page') },
-      { icon: 'wrap', label: 'Obróć', onClick: () => { viewer.pagesRotation = (viewer.pagesRotation + 90) % 360; if (fitMode) setFit(fitMode); } });
     return items;
   },
 });
@@ -53,6 +62,39 @@ function fitScale(mode) {
 function setFit(mode) {
   fitMode = mode;
   viewer.currentScale = fitScale(mode);
+}
+
+/** Obraca wszystkie strony o 90° (w prawo: 90, w lewo: -90); obrót obejmuje też wydruk. */
+function rotate(delta) {
+  if (!pdfDoc) return;
+  viewer.pagesRotation = (viewer.pagesRotation + delta + 360) % 360;
+  if (fitMode) setFit(fitMode);
+}
+
+/** Pływający pasek na dole: obrót, dopasowanie i numer strony pod kciukiem. */
+function setupDock() {
+  const dock = document.getElementById('dock');
+  const add = (ico, text, label, onclick) => dock.append(
+    h('button', { 'aria-label': label, html: icon(ico), onclick }, h('span', { text })));
+  add('rotateLeft', 'W lewo', 'Obróć w lewo', () => rotate(-90));
+  add('rotateRight', 'W prawo', 'Obróć w prawo', () => rotate(90));
+  add('fit', 'Dopasuj', 'Dopasuj: szerokość albo cała strona', () => setFit(fitMode === 'width' ? 'page' : 'width'));
+  add('goto', 'Strona', 'Przejdź do strony', gotoPage);
+  dock.hidden = false;
+  // tylko ruch palca chowa pasek – obrót i skoki do strony też zmieniają położenie
+  let y = null;
+  container.addEventListener('touchstart', (e) => { y = e.touches.length === 1 ? e.touches[0].clientY : null; }, { passive: true });
+  container.addEventListener('touchmove', (e) => {
+    if (y == null || e.touches.length !== 1) return;
+    const dy = e.touches[0].clientY - y;
+    if (Math.abs(dy) < 24) return;
+    const canScroll = container.scrollTop + container.clientHeight < container.scrollHeight - 2;
+    dock.classList.toggle('away', dy < 0 && canScroll);
+    y = e.touches[0].clientY;
+  }, { passive: true });
+  container.addEventListener('scroll', () => {
+    if (container.scrollTop + container.clientHeight >= container.scrollHeight - 2) dock.classList.remove('away');
+  }, { passive: true });
 }
 
 function showBadge() {
@@ -140,7 +182,7 @@ function setupGestures() {
     const m = mid(a, b);
     const target = Math.min(10, Math.max(0.2, pinch.s0 * dist(a, b) / pinch.d0));
     const factor = target / viewer.currentScale;
-    const pan = [pinch.m[0] - m[0], pinch.m[1] - m[1]];
+    const pan = [m[0] - pinch.m[0], m[1] - pinch.m[1]]; // treść idzie za palcami
     pinch.m = m;
     if (Math.abs(factor - 1) > 0.01) {
       viewer.updateScale({ drawingDelay: 350, scaleFactor: factor, origin: m, pan });
@@ -183,11 +225,15 @@ function setupGestures() {
 
 /**
  * Zwykły PDF drukuje się jako oryginalny plik (pełna jakość). Systemowy podgląd wydruku nie zna
- * hasła ani danych wpisanych w pola formularza – wtedy zapisujemy obrazy stron do tymczasowego PDF.
+ * hasła, obrotu ustawionego w czytniku ani danych wpisanych w pola formularza – wtedy zapisujemy obrazy stron do tymczasowego PDF.
  */
 async function printPdf() {
   const filled = pdfDoc.annotationStorage.size > 0;
-  if (!needsPassword && !filled) return { original: true, pages: pdfDoc.numPages };
+  const turn = viewer.pagesRotation;
+  const viewport = (page, scale) => page.getViewport({ scale, rotation: (page.rotate + turn) % 360 });
+  const first = viewport(await pdfDoc.getPage(1), 1);
+  const landscape = first.width > first.height;
+  if (!needsPassword && !filled && !turn) return { original: true, pages: pdfDoc.numPages, landscape };
   if (pdfDoc.isPureXfa) {
     UI.dialog({ title: 'Drukowanie', body: 'Tego formularza (XFA) nie da się tu wydrukować z wpisanymi danymi. Otwórz go w innej aplikacji.' });
     return null;
@@ -198,24 +244,22 @@ async function printPdf() {
   if (n > MAX) {
     const ok = await new Promise((resolve) => UI.dialog({
       title: 'Długi dokument', onClose: (v) => resolve(v === true),
-      body: `Ten PDF ma hasło albo wypełnione pola, więc strony trzeba zamienić na obrazy. Wydrukowanych zostanie pierwszych ${MAX} z ${n} stron.`,
+      body: `Ten PDF jest obrócony, ma hasło albo wypełnione pola, więc strony trzeba zamienić na obrazy. Wydrukowanych zostanie pierwszych ${MAX} z ${n} stron.`,
       buttons: [{ label: 'Anuluj', value: false }, { label: 'Dalej', primary: true, value: true }],
     }));
     if (!ok) return null;
     count = MAX;
   }
-  let landscape = false;
   const annots = pdfDoc.annotationStorage.print;
   const out = UI.printFile();
   try {
     const pdf = new ImagePdf((chunk) => out.write(chunk));
     for (let i = 1; i <= count; i++) {
       const page = await pdfDoc.getPage(i);
-      const base = page.getViewport({ scale: 1 });
-      if (i === 1) landscape = base.width > base.height;
+      const base = viewport(page, 1);
       // 200 dpi na A4; bardzo duże formaty ograniczone, żeby nie zabrakło pamięci
       const scale = Math.min(200 / 72, 2400 / Math.max(base.width, base.height));
-      const vp = page.getViewport({ scale });
+      const vp = viewport(page, scale);
       const c = document.createElement('canvas');
       c.width = Math.round(vp.width);
       c.height = Math.round(vp.height);
@@ -238,46 +282,6 @@ async function printPdf() {
   }
   out.end();
   return { file: true, pages: count, landscape };
-}
-
-/**
- * Najprostszy PDF: jeden obraz JPEG na stronę. Każda strona jest od razu oddawana do write(),
- * więc w pamięci jest najwyżej jedna – niezależnie od długości dokumentu.
- */
-class ImagePdf {
-  constructor(write) {
-    this.write = write;
-    this.pos = 0;
-    this.offsets = [];
-    this.pages = [];
-    this.started = false;
-  }
-  async put(...parts) {
-    const b = new Blob(parts);
-    this.pos += b.size;
-    await this.write(b);
-  }
-  async obj(n, ...parts) {
-    this.offsets[n] = this.pos;
-    await this.put(`${n} 0 obj\n`, ...parts, '\nendobj\n');
-  }
-  async addPage(jpeg, w, hgt, ptW, ptH) {
-    if (!this.started) { this.started = true; await this.put('%PDF-1.4\n'); }
-    const n = 3 + this.pages.length * 3; // 1 – katalog, 2 – lista stron
-    const [W, H] = [ptW.toFixed(2), ptH.toFixed(2)];
-    const draw = `q ${W} 0 0 ${H} 0 0 cm /I Do Q`;
-    await this.obj(n, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /XObject << /I ${n + 2} 0 R >> >> /Contents ${n + 1} 0 R >>`);
-    await this.obj(n + 1, `<< /Length ${draw.length} >>\nstream\n${draw}\nendstream`);
-    await this.obj(n + 2, `<< /Type /XObject /Subtype /Image /Width ${w} /Height ${hgt} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpeg.size} >>\nstream\n`, jpeg, '\nendstream');
-    this.pages.push(n);
-  }
-  async end() {
-    await this.obj(1, '<< /Type /Catalog /Pages 2 0 R >>');
-    await this.obj(2, `<< /Type /Pages /Count ${this.pages.length} /Kids [${this.pages.map((n) => n + ' 0 R').join(' ')}] >>`);
-    const xref = this.pos, size = this.offsets.length;
-    const rows = this.offsets.slice(1).map((o) => String(o).padStart(10, '0') + ' 00000 n \n').join('');
-    await this.put(`xref\n0 ${size}\n0000000000 65535 f \n${rows}trailer\n<< /Size ${size} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
-  }
 }
 
 async function main() {
@@ -349,6 +353,7 @@ async function main() {
   UI.done();
   UI.setSub(`Strona 1 z ${pdfDoc.numPages}`, gotoPage);
   UI.printer = printPdf;
+  setupDock();
 
   pdfDoc.getOutline().then((o) => { outline = o; }).catch(() => {});
   let meta = null;

@@ -1,11 +1,5 @@
 /* Skrypt strony zip.html (wydzielony z HTML – Content-Security-Policy blokuje skrypty inline). */
   'use strict';
-  const COLORS = { pdf: '#e0483b', doc: '#2b67d1', odt: '#1d8bd0', xls: '#1e9a57', csv: '#139a8f', img: '#8b5cf6', xml: '#d9822b', zip: '#a0702a', txt: '#6b7486', other: '#8a93a3' };
-  const KIND = {
-    pdf: 'pdf', docx: 'doc', docm: 'doc', doc: 'doc', rtf: 'doc', odt: 'odt', ods: 'xls', xlsx: 'xls', xlsm: 'xls', xls: 'xls', xlsb: 'xls',
-    csv: 'csv', tsv: 'csv', jpg: 'img', jpeg: 'img', png: 'img', gif: 'img', webp: 'img', bmp: 'img', heic: 'img', svg: 'img',
-    xml: 'xml', zip: 'zip', rar: 'zip', '7z': 'zip', txt: 'txt', md: 'txt', log: 'txt', json: 'txt', eml: 'txt', html: 'txt', htm: 'txt',
-  };
   const stateKey = 'zipdir:' + FILE.src;
   let entries = [], charset = 'UTF-8', dir = '', finder = null, query = '';
   const listEl = document.getElementById('list');
@@ -13,7 +7,7 @@
   UI.bar({
     actions: [{ icon: 'search', label: 'Szukaj', onClick: () => {
       finder = UI.find({
-        placeholder: 'Szukaj nazwy pliku',
+        placeholder: 'Szukaj nazwy pliku', plain: true,
         onSearch: (q) => { query = q; render(); },
         onNext: () => {}, onPrev: () => {},
         onClose: () => { query = ''; finder = null; render(); },
@@ -41,15 +35,12 @@
     return { folders: [...folders.values()].sort((a, b) => a.name.localeCompare(b.name, 'pl')), files: files.sort((a, b) => a.p.localeCompare(b.p, 'pl')) };
   }
 
-  const ext = (p) => (p.includes('.') ? p.split('.').pop().toLowerCase() : '');
   const base = (p) => p.replace(/\/$/, '').split('/').pop();
   const when = (t) => (t > 0 ? new Date(t).toLocaleDateString('pl-PL', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
 
   function fileRow(e, showPath) {
-    const x = ext(e.p);
-    const k = KIND[x] || 'other';
     return h('div', { class: 'it', onclick: () => openEntry(e) },
-      h('div', { class: 'ico', style: `background:${COLORS[k]}`, text: (x || '?').toUpperCase().slice(0, 4) }),
+      fileIcon(base(e.p)),
       h('div', { class: 't' }, h('div', { class: 'nm', text: base(e.p) }),
         h('div', { class: 'meta', text: [showPath ? e.p.slice(0, -base(e.p).length) : null, UI.formatSize(e.s), when(e.t)].filter(Boolean).join(' · ') })));
   }

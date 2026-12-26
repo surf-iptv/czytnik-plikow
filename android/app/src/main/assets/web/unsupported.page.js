@@ -9,7 +9,7 @@
     heic: ['Zdjęcie HEIC', 'Zdjęcia HEIC/HEIF (np. z iPhone’a) czytnik pokazuje na Androidzie 9 lub nowszym. Na tym urządzeniu otwórz je w galerii.'],
     dwg: ['Rysunek DWG', 'DWG to zamknięty format AutoCADa. Zapisz rysunek jako DXF (np. w AutoCAD, DraftSight lub LibreCAD) – czytnik pokaże go z warstwami.'],
     odf: ['Plik OpenDocument', 'Ten rodzaj pliku OpenDocument (np. rysunek ODG lub formuła) nie jest obsługiwany. Czytnik otwiera dokumenty ODT, arkusze ODS i prezentacje ODP.'],
-    unknown: ['Nieznany typ pliku', 'Czytnik nie rozpoznał tego pliku. Obsługiwane są m.in.: PDF, DOCX, ODT, RTF, XLSX, XLS, ODS, CSV, PPTX, ODP, XML (e-faktury KSeF), ZIP, EML, EPUB, Markdown, HTML, DXF, pliki tekstowe i zdjęcia (także HEIC).'],
+    unknown: ['Nieznany typ pliku', 'Czytnik nie rozpoznał tego pliku. Obsługiwane są m.in.: PDF, DOCX, ODT, RTF, XLSX, XLS, ODS, CSV, PPTX, ODP, XML (e-faktury KSeF), kosztorysy ATH, ZIP, EML, EPUB, Markdown, HTML, DXF, pliki tekstowe i zdjęcia (także HEIC).'],
   };
   const [title, msg] = MSG[Q.get('reason')] || MSG.unknown;
   UI.bar({});
