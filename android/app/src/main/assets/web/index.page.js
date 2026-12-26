@@ -1,13 +1,14 @@
 /* Skrypt strony index.html (wydzielony z HTML – Content-Security-Policy blokuje skrypty inline). */
   'use strict';
   const DOCS = ['docx', 'odt', 'rtf', 'epub', 'md', 'html', 'text'];
+  const SHEETS = ['sheet', 'csv', 'ath'];
   const FILTERS = [
     ['Wszystkie', () => true],
     ['PDF', (t) => t === 'pdf'],
     ['Dokumenty', (t) => DOCS.includes(t)],
-    ['Arkusze', (t) => t === 'sheet' || t === 'csv'],
+    ['Arkusze i kosztorysy', (t) => SHEETS.includes(t)],
     ['Faktury i XML', (t) => t === 'xml'],
-    ['Inne', (t) => !['pdf', 'sheet', 'csv', 'xml', ...DOCS].includes(t)],
+    ['Inne', (t) => !['pdf', 'xml', ...SHEETS, ...DOCS].includes(t)],
   ];
   let filter = 0, query = '';
 
@@ -28,6 +29,9 @@
   const openBtn = document.getElementById('openBtn');
   openBtn.innerHTML = icon('folder') + 'Otwórz plik';
   openBtn.onclick = () => (Bridge ? Bridge.pickFile() : UI.toast('Wybór pliku działa w aplikacji'));
+  const scanBtn = document.getElementById('scanBtn');
+  scanBtn.innerHTML = icon('scan') + 'Skanuj dokument';
+  scanBtn.onclick = () => (Bridge ? Bridge.scanStart() : UI.toast('Skanowanie działa w aplikacji'));
   document.getElementById('foot').innerHTML = icon('shield') + 'Działa bez internetu. Pliki nie opuszczają telefonu.';
   const chips = document.getElementById('chips');
   chips.append(...FILTERS.map(([text], i) => h('button', { text, onclick: () => { filter = i; render(); } })));
@@ -95,7 +99,7 @@
       body: h('div', { html:
         'Przeglądarka dokumentów działająca bez internetu – pliki nie są nigdzie wysyłane.<br><br>' +
         '<b>Dokumenty:</b> PDF, Word (DOCX), RTF, OpenDocument (ODT), e-booki EPUB, Markdown, HTML.<br>' +
-        '<b>Arkusze:</b> Excel (XLSX, XLSM, XLSB, XLS), ODS, CSV.<br>' +
+        '<b>Arkusze:</b> Excel (XLSX, XLSM, XLSB, XLS), ODS, CSV; kosztorysy ATH (Norma i zgodne programy).<br>' +
         '<b>Prezentacje:</b> PowerPoint (PPTX), ODP.<br>' +
         '<b>Inne:</b> XML i e-faktury KSeF, archiwa ZIP, e-maile EML, rysunki DXF, pliki tekstowe, zdjęcia (także HEIC).<br><br>' +
         '<span style="color:var(--muted);font-size:13px">Wykorzystuje biblioteki open source: pdf.js (Mozilla), docx-preview, SheetJS, JSZip, DOMPurify, marked, dxf-parser.</span>' }),

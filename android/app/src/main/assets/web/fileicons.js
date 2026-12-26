@@ -18,6 +18,7 @@ const FILE_ICONS = {
   odp: ['#F97316', '#FEF3C7', '<rect x="31" y="34" width="34" height="24" rx="2.5" fill="none" stroke="currentColor" stroke-width="2.6"/><line x1="40" y1="52" x2="40" y2="45" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><line x1="48" y1="52" x2="48" y2="40" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><line x1="56" y1="52" x2="56" y2="43" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>'],
   xml: ['#D97706', '#FEF3C7', '<path d="M39 38 L31 46 L39 54" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M57 38 L65 46 L57 54" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/><line x1="51" y1="36" x2="45" y2="56" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/>'],
   ksef: ['#1E3A8A', '#E0E7FF', '<rect x="31" y="34" width="34" height="24" rx="2" fill="none" stroke="currentColor" stroke-width="2.5"/><text x="48" y="51" font-family="sans-serif" font-weight="800" font-size="14" fill="currentColor" text-anchor="middle">zł</text>'],
+  ath: ['#BE185D', '#FCE7F3', '<rect x="35" y="32" width="26" height="29" rx="3" fill="none" stroke="currentColor" stroke-width="2.6"/><path d="M40 38 H56" stroke="currentColor" stroke-width="3.4" stroke-linecap="round"/><path d="M41 46 h.1 M48 46 h.1 M55 46 h.1 M41 54 h.1 M48 54 h.1 M55 54 h.1" stroke="currentColor" stroke-width="3.8" stroke-linecap="round"/>'],
   html: ['#EA580C', '#FFEDD5', '<circle cx="48" cy="46" r="13" fill="none" stroke="currentColor" stroke-width="2.6"/><ellipse cx="48" cy="46" rx="6" ry="13" fill="none" stroke="currentColor" stroke-width="2.2"/><line x1="35" y1="46" x2="61" y2="46" stroke="currentColor" stroke-width="2.2"/>'],
   md: ['#475569', '#F1F5F9', '<line x1="42" y1="35" x2="39" y2="57" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/><line x1="57" y1="35" x2="54" y2="57" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/><line x1="34" y1="42" x2="62" y2="42" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/><line x1="33" y1="50" x2="61" y2="50" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/>'],
   eml: ['#3B82F6', '#E0F2FE', '<rect x="31" y="36" width="34" height="22" rx="2.5" fill="none" stroke="currentColor" stroke-width="2.6"/><path d="M32 37 L48 48 L64 37" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>'],
@@ -32,7 +33,7 @@ const FILE_ICONS = {
 const EXT_ICON = {
   pdf: 'pdf', docx: 'docx', docm: 'docx', dotx: 'docx', doc: 'docx', dot: 'docx', rtf: 'rtf', odt: 'odt', ott: 'odt',
   xlsx: 'xlsx', xlsm: 'xlsx', xlsb: 'xlsx', xltx: 'xlsx', xls: 'xlsx', ods: 'ods', csv: 'csv', tsv: 'csv',
-  pptx: 'pptx', ppsx: 'pptx', ppt: 'pptx', odp: 'odp', xml: 'xml', html: 'html', htm: 'html', xhtml: 'html',
+  pptx: 'pptx', ppsx: 'pptx', ppt: 'pptx', odp: 'odp', xml: 'xml', ath: 'ath', html: 'html', htm: 'html', xhtml: 'html',
   md: 'md', markdown: 'md', eml: 'eml', mht: 'eml', mhtml: 'eml', msg: 'eml', epub: 'epub',
   zip: 'zip', rar: 'zip', '7z': 'zip', dxf: 'dxf', dwg: 'dxf', heic: 'heic', heif: 'heic',
   jpg: 'jpg', jpeg: 'jpg', png: 'jpg', gif: 'jpg', webp: 'jpg', bmp: 'jpg', svg: 'jpg', avif: 'jpg',

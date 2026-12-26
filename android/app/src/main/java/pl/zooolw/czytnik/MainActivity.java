@@ -24,6 +24,7 @@ import android.print.PrintAttributes;
 import android.print.PrintDocumentAdapter;
 import android.print.PrintManager;
 import android.provider.DocumentsContract;
+import android.provider.MediaStore;
 import android.provider.OpenableColumns;
 import android.util.Base64;
 import android.view.View;
@@ -57,8 +58,10 @@ import java.net.URLEncoder;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Deque;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
@@ -77,7 +80,8 @@ public class MainActivity extends Activity {
 
     static final String HOST = "appassets.androidplatform.net";
     static final String BASE = "https://" + HOST + "/";
-    private static final int REQ_PICK = 1;
+    private static final int REQ_PICK = 1, REQ_PHOTO = 2, REQ_GALLERY = 3, REQ_SAVE = 4, REQ_FOLDER = 5;
+    private static final int MAX_SCAN_PAGES = 100;
     private FrameLayout contentRoot;
     private boolean darkBars;
     /** Większych plików nie kopiujemy do listy ostatnich. */
@@ -115,6 +119,12 @@ public class MainActivity extends Activity {
     /** Tymczasowy PDF do druku (obrazy stron) – zapisywany przez stronę, usuwany po druku. */
     private volatile File printFile;
     private OutputStream printOut;
+    /** Trwające skanowanie (strona scan.html); null, gdy nie skanujemy. */
+    private volatile Scans scan;
+    /** Zdjęcie, na które czekamy z aplikacji aparatu. */
+    private String scanPhoto;
+    private String scanMime = "application/pdf";
+    private OutputStream scanOut;
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -143,7 +153,26 @@ public class MainActivity extends Activity {
         web.setWebViewClient(new Client());
         web.setWebChromeClient(new WebChromeClient());
 
-        handleIntent(getIntent());
+        // system mógł zamknąć aplikację, gdy na wierzchu był aparat – wracamy do tego samego skanu
+        Scans s0 = savedInstanceState == null ? null : Scans.restore(this, savedInstanceState.getString("scan"));
+        if (s0 != null) {
+            scan = s0;
+            scanPhoto = savedInstanceState.getString("scanPhoto");
+            scanMime = savedInstanceState.getString("scanMime", scanMime);
+            showScan(false);
+        } else {
+            handleIntent(getIntent());
+        }
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        Scans s = scan;
+        if (s == null) return;
+        out.putString("scan", s.id);
+        out.putString("scanPhoto", scanPhoto);
+        out.putString("scanMime", scanMime);
     }
 
     /**
@@ -204,6 +233,7 @@ public class MainActivity extends Activity {
             backCallbackRegistered = false;
         }
         io.shutdownNow();
+        if (isFinishing()) endScan();
         Recents.deleteTree(childDir);
         if (web != null) {
             web.removeJavascriptInterface("App");
@@ -246,6 +276,7 @@ public class MainActivity extends Activity {
         setInViewer(false);
         current = null;
         parents.clear();
+        endScan();
         web.loadUrl(BASE + "web/index.html");
     }
 
@@ -271,6 +302,10 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != REQ_PICK) {
+            scanResult(requestCode, resultCode == RESULT_OK, data);
+            return;
+        }
         if (requestCode != REQ_PICK || resultCode != RESULT_OK || data == null || data.getData() == null) return;
         Uri uri = data.getData();
         boolean persisted = false;
@@ -518,6 +553,7 @@ public class MainActivity extends Activity {
             case "sheet": case "csv": page = "sheet.html"; break;
             case "text": page = "text.html"; break;
             case "xml": page = "xml.html"; break;
+            case "ath": page = "ath.html"; break;
             case "zip": page = "zip.html"; break;
             case "eml": page = "eml.html"; break;
             case "md": case "html": page = "md.html"; break;
@@ -541,6 +577,189 @@ public class MainActivity extends Activity {
 
     private void refreshHome() {
         if (!inViewer) web.evaluateJavascript("window.onRecentsChanged && onRecentsChanged()", null);
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Skanowanie dokumentów (scan.html)                                   */
+    /* ------------------------------------------------------------------ */
+
+    private void startScan() {
+        try {
+            endScan();
+            scan = Scans.create(this);
+        } catch (IOException e) {
+            toast("Nie udało się rozpocząć skanowania – brak miejsca w pamięci");
+            return;
+        }
+        externalLaunch = false;
+        showScan(true);
+    }
+
+    private void showScan(boolean camera) {
+        current = null;
+        parents.clear();
+        setInViewer(true);
+        web.loadUrl(BASE + "web/scan.html?name=" + enc("Skan") + (camera ? "&start=1" : ""));
+    }
+
+    private void endScan() {
+        Scans s = scan;
+        scan = null;
+        scanPhoto = null;
+        if (s != null) s.delete();
+    }
+
+    /**
+     * Zdjęcie robi systemowa aplikacja aparatu, więc czytnik nie potrzebuje uprawnienia CAMERA
+     * (gdyby było w manifeście, trzeba by o nie pytać także tutaj).
+     */
+    private void takePhoto() {
+        Scans s = scan;
+        if (s == null) return;
+        try {
+            deleteQuietly(s.photo(scanPhoto));
+            File f = s.newPhoto();
+            scanPhoto = f.getName();
+            Uri u = FilesProvider.photoUri(this, s.id, f);
+            Intent i = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
+            i.putExtra(MediaStore.EXTRA_OUTPUT, u);
+            i.setClipData(ClipData.newRawUri("", u));
+            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+            startActivityForResult(i, REQ_PHOTO);
+        } catch (ActivityNotFoundException e) {
+            toast("Brak aplikacji aparatu – możesz dodać zdjęcia z telefonu");
+        } catch (IOException | SecurityException e) {
+            toast("Nie udało się uruchomić aparatu");
+        }
+    }
+
+    private void pickPhotos() {
+        Intent i = new Intent(Intent.ACTION_GET_CONTENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType("image/*");
+        i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+        startScanActivity(i, REQ_GALLERY);
+    }
+
+    private void startScanActivity(Intent i, int request) {
+        try {
+            startActivityForResult(i, request);
+        } catch (ActivityNotFoundException e) {
+            toast("Brak aplikacji do wyboru plików");
+        }
+    }
+
+    private void scanResult(int request, boolean ok, Intent data) {
+        Scans s = scan;
+        if (s == null) return;
+        if (request == REQ_PHOTO) {
+            File f = s.photo(scanPhoto);
+            scanPhoto = null;
+            if (f == null) return;
+            // niektóre aparaty zwracają „anulowano” mimo zapisanego zdjęcia i odwrotnie – liczy się plik
+            if (f.length() == 0) deleteQuietly(f);
+            else addScanPages(s, null, f);
+        } else if (request == REQ_GALLERY && ok && data != null) {
+            List<Uri> uris = new ArrayList<>();
+            ClipData c = data.getClipData();
+            if (c != null) for (int i = 0; i < c.getItemCount(); i++) uris.add(c.getItemAt(i).getUri());
+            else if (data.getData() != null) uris.add(data.getData());
+            if (!uris.isEmpty()) addScanPages(s, uris, null);
+        } else if (request == REQ_SAVE && ok && data != null && data.getData() != null) {
+            saveScanFile(s, data.getData());
+        } else if (request == REQ_FOLDER && ok && data != null && data.getData() != null) {
+            saveScanImages(s, data.getData());
+        }
+    }
+
+    private void addScanPages(Scans s, List<Uri> uris, File photo) {
+        js("window.onScanBusy && onScanBusy()");
+        io.execute(() -> {
+            int failed = 0, n = photo != null ? 1 : Math.min(uris.size(), MAX_SCAN_PAGES);
+            for (int i = 0; i < n; i++) {
+                try {
+                    s.addPage(getContentResolver(), photo != null ? null : uris.get(i), photo, i);
+                } catch (Exception | OutOfMemoryError e) {
+                    failed++;
+                }
+            }
+            deleteQuietly(photo);
+            if (failed > 0) toast(failed == 1 ? "Nie udało się wczytać zdjęcia" : "Nie udało się wczytać zdjęć: " + failed);
+            js("window.onScanChanged && onScanChanged(" + (photo != null) + ")");
+        });
+    }
+
+    /** Pliki przygotowała strona; jeden zapisujemy tam, gdzie wskaże użytkownik, kilka obrazów – razem. */
+    private void saveScan(String mime) {
+        Scans s = scan;
+        if (s == null) return;
+        List<File> files = s.results();
+        if (files.isEmpty()) return;
+        scanMime = mime;
+        if (files.size() == 1) {
+            Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+            i.addCategory(Intent.CATEGORY_OPENABLE);
+            i.setType(mime);
+            i.putExtra(Intent.EXTRA_TITLE, files.get(0).getName());
+            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                    | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+            startScanActivity(i, REQ_SAVE);
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            saveScanImages(s, null);
+        } else {
+            startScanActivity(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), REQ_FOLDER);
+        }
+    }
+
+    private void saveScanFile(Scans s, Uri uri) {
+        String mime = scanMime;
+        js("window.onScanBusy && onScanBusy()");
+        io.execute(() -> {
+            try {
+                Scans.write(getContentResolver(), s.results().get(0), uri);
+            } catch (Exception e) {
+                scanSaveFailed();
+                return;
+            }
+            boolean persisted = false;
+            try {
+                getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                persisted = true;
+            } catch (SecurityException ignored) {
+                // dostawca nie daje stałego dostępu – lista ostatnich zapamięta kopię
+            }
+            boolean keep = persisted;
+            main.post(() -> {
+                endScan();
+                openUri(uri, mime, keep);
+            });
+        });
+    }
+
+    private void saveScanImages(Scans s, Uri folder) {
+        String mime = scanMime;
+        js("window.onScanBusy && onScanBusy()");
+        io.execute(() -> {
+            try {
+                List<File> files = s.results();
+                if (folder == null) Scans.toGallery(getContentResolver(), files, mime);
+                else Scans.toFolder(getContentResolver(), files, mime, folder);
+                js("window.onScanSaved && onScanSaved(" + files.size() + ", " + (folder == null) + ")");
+            } catch (Exception e) {
+                scanSaveFailed();
+            }
+        });
+    }
+
+    private void scanSaveFailed() {
+        toast("Nie udało się zapisać pliku. Sprawdź wolne miejsce albo wybierz inne miejsce zapisu.");
+        js("window.onScanChanged && onScanChanged(false)");
+    }
+
+    private void js(String code) {
+        main.post(() -> {
+            if (!isDestroyed()) web.evaluateJavascript(code, null);
+        });
     }
 
     /* ------------------------------------------------------------------ */
@@ -875,6 +1094,96 @@ public class MainActivity extends Activity {
             main.post(MainActivity.this::pickFile);
         }
 
+        /* ---------- skanowanie ---------- */
+
+        @JavascriptInterface
+        public void scanStart() {
+            main.post(MainActivity.this::startScan);
+        }
+
+        @JavascriptInterface
+        public void scanPhoto() {
+            main.post(MainActivity.this::takePhoto);
+        }
+
+        @JavascriptInterface
+        public void scanGallery() {
+            main.post(MainActivity.this::pickPhotos);
+        }
+
+        @JavascriptInterface
+        public String scanPages() {
+            Scans s = scan;
+            return s == null ? "[]" : s.pagesJson();
+        }
+
+        @JavascriptInterface
+        public void scanRemove(String name) {
+            Scans s = scan;
+            if (s != null) deleteQuietly(s.page(name));
+        }
+
+        /** Kasuje zdjęcia i wraca na ekran główny. */
+        @JavascriptInterface
+        public void scanClose() {
+            main.post(MainActivity.this::loadHome);
+        }
+
+        @JavascriptInterface
+        public void scanOutClear() {
+            closeScanOut();
+            Scans s = scan;
+            if (s != null) s.clearResults();
+        }
+
+        /** Gotowy plik przekazywany w kawałkach base64; false = nie udało się. */
+        @JavascriptInterface
+        public boolean scanOutBegin(String name) {
+            closeScanOut();
+            Scans s = scan;
+            if (s == null) return false;
+            try {
+                scanOut = new BufferedOutputStream(new FileOutputStream(s.newResult(name)));
+                return true;
+            } catch (IOException e) {
+                return false;
+            }
+        }
+
+        @JavascriptInterface
+        public boolean scanOutChunk(String b64) {
+            if (scanOut == null) return false;
+            try {
+                scanOut.write(Base64.decode(b64, Base64.DEFAULT));
+                return true;
+            } catch (Exception e) {
+                closeScanOut();
+                return false;
+            }
+        }
+
+        @JavascriptInterface
+        public boolean scanOutEnd() {
+            return scanOut != null && closeScanOut();
+        }
+
+        private boolean closeScanOut() {
+            OutputStream o = scanOut;
+            scanOut = null;
+            if (o == null) return true;
+            try {
+                o.close();
+                return true;
+            } catch (IOException e) {
+                return false;
+            }
+        }
+
+        @JavascriptInterface
+        public void scanSave(String mime) {
+            main.post(() -> saveScan(mime));
+        }
+
         @JavascriptInterface
         public void openRecent(String id) {
             main.post(() -> MainActivity.this.openRecent(id));
@@ -1090,6 +1399,7 @@ public class MainActivity extends Activity {
             if (!HOST.equals(u.getHost())) return error(403, "Forbidden");
             String path = u.getPath() == null ? "" : u.getPath();
             if (path.startsWith("/web/")) return asset(path.substring(1));
+            if (path.startsWith("/scan/")) return scanPage(path.substring(6));
             if (path.startsWith("/file/")) return file(path.substring(6));
             return error(404, "Not Found");
         }
@@ -1120,6 +1430,17 @@ public class MainActivity extends Activity {
             String mime = o.display != null ? "image/jpeg" : "image".equals(o.type) && o.mime.contains("*") ? "image/png" : o.mime;
             return new WebResourceResponse(mime, null, 200, "OK", fileHeaders(), in);
         } catch (Exception e) {
+            return error(404, "Not Found");
+        }
+    }
+
+    private WebResourceResponse scanPage(String name) {
+        Scans s = scan;
+        File f = s == null ? null : s.page(name);
+        if (f == null || !f.isFile()) return error(404, "Not Found");
+        try {
+            return new WebResourceResponse("image/jpeg", null, 200, "OK", fileHeaders(), new FileInputStream(f));
+        } catch (IOException e) {
             return error(404, "Not Found");
         }
     }

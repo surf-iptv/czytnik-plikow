@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self' blob: data:; media-src 'self' blob: data:; connect-src 'self' blob: data:; worker-src 'self' blob:; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Skan</title>
+<link rel="stylesheet" href="common.css">
+<style>
+  #main { padding: 14px 14px 110px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; max-width: 900px; margin: 0 auto; }
+  .pg { border: 1px solid var(--border); border-radius: 16px; background: var(--card); padding: 8px 8px 6px; display: flex; flex-direction: column; align-items: center; }
+  .pg:active { background: var(--accent-soft); }
+  .pg .th { width: 100%; aspect-ratio: 1 / 1.3; display: grid; place-items: center; }
+  .pg canvas { max-width: 100%; max-height: 100%; min-width: 0; min-height: 0; border: 1px solid var(--border); background: #fff; }
+  .pg .no { font-size: 13px; font-weight: 600; color: var(--muted); margin-top: 6px; }
+  .empty { text-align: center; padding: 15vh 20px 0; color: var(--muted); font-size: 15px; line-height: 1.5; }
+  .empty > div svg { width: 56px; height: 56px; fill: var(--muted); }
+  .empty .btn { margin: 14px 6px 0; }
+
+  /* podgląd i kadrowanie jednej strony */
+  .edit { position: fixed; inset: 0; z-index: 60; background: var(--bg); display: flex; flex-direction: column; }
+  .edit .bar { position: relative; flex: none; }
+  .edit .stage { flex: 1; min-height: 0; position: relative; margin: 14px; touch-action: none; }
+  .edit .stage canvas.pic { position: absolute; border: 1px solid var(--border); background: #fff; }
+  .edit .tools { flex: none; padding: 0 14px 14px; max-width: 560px; width: 100%; margin: 0 auto; }
+  .edit .tools .dock { position: static; transform: none; justify-content: center; margin-top: 10px; }
+  .edit .tools .dock button { flex: 1; max-width: 96px; }
+  .edit .two { display: flex; gap: 10px; margin-top: 10px; }
+  .edit .two .btn { flex: 1; justify-content: center; padding: 14px 8px; }
+  .edit svg.frame { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+  .edit svg.frame polygon { fill: rgba(47, 111, 237, .14); stroke: #2f6fed; stroke-width: 2.5; }
+  .edit svg.frame circle { fill: #fff; fill-opacity: .55; stroke: #2f6fed; stroke-width: 3; }
+  .loupe { position: absolute; width: 116px; height: 116px; border-radius: 50%; border: 3px solid #2f6fed; background: #000; pointer-events: none; z-index: 2; }
+  .loupe[hidden] { display: none; }
+
+  .save .seg { margin: 6px 0 14px; }
+  .save .hint { color: var(--muted); font-size: 13.5px; margin-top: 12px; }
+</style>
+</head>
+<body>
+<div class="main" id="main"></div>
+<div class="dock" id="dock" role="toolbar" aria-label="Skan" hidden></div>
+<script src="common.js"></script>
+<script src="fileicons.js"></script>
+<script src="scandoc.js"></script>
+<script src="imagepdf.js"></script>
+<script src="scan.page.js"></script>
+</body>
+</html>

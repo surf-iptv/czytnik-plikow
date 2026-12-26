@@ -18,7 +18,7 @@ import java.util.zip.ZipInputStream;
  * Rozpoznawanie rodzaju pliku po zawartości (nagłówek, wnętrze archiwum ZIP),
  * a dopiero w drugiej kolejności po rozszerzeniu i typie MIME.
  *
- * Wynik: pdf, docx, odt, sheet, csv, xml, text, image
+ * Wynik: pdf, docx, odt, sheet, csv, xml, text, image, ath
  * albo nieobsługiwane: doc, ppt, encrypted, zip, rtf, odf, unknown.
  */
 final class FileTypes {
@@ -157,6 +157,8 @@ final class FileTypes {
         if (ext.equals("md") || ext.equals("markdown") || ext.equals("mkd") || m.equals("text/markdown") || m.equals("text/x-markdown")) return "md";
         if (ext.equals("html") || ext.equals("htm") || ext.equals("xhtml")) return "html";
         String start = textStart(head, n);
+        // kosztorys (Norma, SEKO Prix i inne programy) – poznawany po nagłówku, nie po nazwie
+        if (start.startsWith("[KOSZTORYS ATHENASOFT]")) return "ath";
         String low = start.toLowerCase(Locale.ROOT);
         if (low.startsWith("<!doctype html") || low.startsWith("<html")) return "html";
         if (low.matches("(?s)0\\s*\\r?\\nsection\\s*\\r?\\n\\s*2\\s*\\r?\\n.*")) return "dxf";
