@@ -4,6 +4,11 @@
     <!-- Aplikacja działa bez internetu: strony przeglądarek są w aplikacji,
          a pliki czytane są lokalnie. Brak uprawnienia INTERNET. -->
 
+    <!-- Tylko do skanowania dokumentów z podglądem na żywo; pytamy o nie przy pierwszym skanie. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
+
     <application
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"

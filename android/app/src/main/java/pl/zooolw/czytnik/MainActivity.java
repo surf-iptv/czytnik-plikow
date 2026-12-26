@@ -1,5 +1,8 @@
 package pl.zooolw.czytnik;
 
+import android.Manifest;
+import android.content.pm.PackageManager;
+import android.provider.Settings;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
@@ -30,6 +33,7 @@ import android.util.Base64;
 import android.view.View;
 import android.view.WindowInsets;
 import android.webkit.JavascriptInterface;
+import android.webkit.PermissionRequest;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
@@ -81,6 +85,8 @@ public class MainActivity extends Activity {
     static final String HOST = "appassets.androidplatform.net";
     static final String BASE = "https://" + HOST + "/";
     private static final int REQ_PICK = 1, REQ_PHOTO = 2, REQ_GALLERY = 3, REQ_SAVE = 4, REQ_FOLDER = 5;
+    /** Zgoda na aparat: dla podglądu na żywo na stronie skanu albo dla systemowej aplikacji Aparat. */
+    private static final int REQ_CAMERA_LIVE = 6, REQ_CAMERA_APP = 7;
     private static final int MAX_SCAN_PAGES = 100;
     private FrameLayout contentRoot;
     private boolean darkBars;
@@ -125,6 +131,12 @@ public class MainActivity extends Activity {
     private String scanPhoto;
     private String scanMime = "application/pdf";
     private OutputStream scanOut;
+    /** Zdjęcie z podglądu na żywo, właśnie przekazywane przez stronę. */
+    private File scanShot;
+    /** Prośba strony skanu o aparat, czekająca na odpowiedź użytkownika. */
+    private PermissionRequest cameraRequest;
+    /** Android nie pokaże już pytania o aparat – zgodę można dać tylko w ustawieniach. */
+    private volatile boolean cameraBlocked;
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -151,7 +163,7 @@ public class MainActivity extends Activity {
 
         web.addJavascriptInterface(new Bridge(), "App");
         web.setWebViewClient(new Client());
-        web.setWebChromeClient(new WebChromeClient());
+        web.setWebChromeClient(new Chrome());
 
         // system mógł zamknąć aplikację, gdy na wierzchu był aparat – wracamy do tego samego skanu
         Scans s0 = savedInstanceState == null ? null : Scans.restore(this, savedInstanceState.getString("scan"));
@@ -274,6 +286,7 @@ public class MainActivity extends Activity {
 
     private void loadHome() {
         setInViewer(false);
+        web.getSettings().setMediaPlaybackRequiresUserGesture(true);
         current = null;
         parents.clear();
         endScan();
@@ -599,6 +612,7 @@ public class MainActivity extends Activity {
         current = null;
         parents.clear();
         setInViewer(true);
+        web.getSettings().setMediaPlaybackRequiresUserGesture(false); // podgląd z aparatu rusza sam
         web.loadUrl(BASE + "web/scan.html?name=" + enc("Skan") + (camera ? "&start=1" : ""));
     }
 
@@ -609,13 +623,72 @@ public class MainActivity extends Activity {
         if (s != null) s.delete();
     }
 
+    private boolean cameraAllowed() {
+        return checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    /** Aparat dostaje tylko nasza strona skanu, tylko obraz i tylko w trakcie skanowania. */
+    private final class Chrome extends WebChromeClient {
+        @Override
+        public void onPermissionRequest(PermissionRequest request) {
+            String[] what = request.getResources();
+            boolean ours = scan != null && HOST.equals(request.getOrigin().getHost())
+                    && what.length == 1 && PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(what[0]);
+            if (!ours) {
+                request.deny();
+            } else if (cameraAllowed()) {
+                request.grant(what);
+            } else {
+                if (cameraRequest != null) cameraRequest.deny();
+                cameraRequest = request;
+                requestPermissions(new String[]{Manifest.permission.CAMERA}, REQ_CAMERA_LIVE);
+            }
+        }
+
+        @Override
+        public void onPermissionRequestCanceled(PermissionRequest request) {
+            if (request == cameraRequest) cameraRequest = null;
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(requestCode, permissions, results);
+        if (requestCode != REQ_CAMERA_LIVE && requestCode != REQ_CAMERA_APP) return;
+        boolean ok = cameraAllowed();
+        cameraBlocked = !ok && results.length > 0 && !shouldShowRequestPermissionRationale(Manifest.permission.CAMERA);
+        if (requestCode == REQ_CAMERA_LIVE) {
+            PermissionRequest r = cameraRequest;
+            cameraRequest = null;
+            if (r == null) return;
+            if (ok && scan != null) r.grant(r.getResources());
+            else r.deny();
+        } else if (ok) {
+            takePhoto();
+        } else {
+            toast("Bez zgody na aparat możesz dodać zdjęcia z telefonu");
+        }
+    }
+
+    private void openAppSettings() {
+        try {
+            startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", getPackageName(), null)));
+        } catch (ActivityNotFoundException e) {
+            toast("Zgodę na aparat włączysz w ustawieniach telefonu, w sekcji Aplikacje");
+        }
+    }
+
     /**
-     * Zdjęcie robi systemowa aplikacja aparatu, więc czytnik nie potrzebuje uprawnienia CAMERA
-     * (gdyby było w manifeście, trzeba by o nie pytać także tutaj).
+     * Zdjęcie systemową aplikacją Aparat. Skoro CAMERA jest w manifeście, Android wymaga tej zgody
+     * także tutaj – bez niej uruchomienie Aparatu kończy się SecurityException.
      */
     private void takePhoto() {
         Scans s = scan;
         if (s == null) return;
+        if (!cameraAllowed()) {
+            requestPermissions(new String[]{Manifest.permission.CAMERA}, REQ_CAMERA_APP);
+            return;
+        }
         try {
             deleteQuietly(s.photo(scanPhoto));
             File f = s.newPhoto();
@@ -1104,6 +1177,44 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void scanPhoto() {
             main.post(MainActivity.this::takePhoto);
+        }
+
+        /** „yes” – jest zgoda na aparat, „ask” – można o nią zapytać, „blocked” – tylko w ustawieniach. */
+        @JavascriptInterface
+        public String scanCamera() {
+            return cameraAllowed() ? "yes" : cameraBlocked ? "blocked" : "ask";
+        }
+
+        @JavascriptInterface
+        public void scanSettings() {
+            main.post(MainActivity.this::openAppSettings);
+        }
+
+        /** Zdjęcie z podglądu na żywo: początek, potem scanOutChunk, na końcu scanShotEnd. */
+        @JavascriptInterface
+        public boolean scanShotBegin() {
+            closeScanOut();
+            Scans s = scan;
+            if (s == null) return false;
+            try {
+                deleteQuietly(scanShot);
+                scanShot = s.newPhoto();
+                scanOut = new BufferedOutputStream(new FileOutputStream(scanShot));
+                return true;
+            } catch (IOException e) {
+                return false;
+            }
+        }
+
+        @JavascriptInterface
+        public boolean scanShotEnd() {
+            File f = scanShot;
+            Scans s = scan;
+            scanShot = null;
+            boolean ok = scanOut != null && closeScanOut() && s != null && f != null;
+            if (ok) main.post(() -> addScanPages(s, null, f));
+            else deleteQuietly(f);
+            return ok;
         }
 
         @JavascriptInterface

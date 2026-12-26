@@ -34,9 +34,10 @@ Nieobsługiwane (z jasnym komunikatem i przyciskiem „Otwórz w innej aplikacji
 
 - **Otwórz plik** – wybór pliku z telefonu, Dysku Google, Pobranych itd.
 - **Otwórz za pomocą → Czytnik plików** – prosto z Gmaila, menedżera plików, WhatsAppa.
-- **Skanuj dokument** – zdjęcia kartek aparatem telefonu albo z galerii; czytnik znajduje brzegi kartki, prostuje ją i usuwa cienie
-  (tryby: dokument, czarno-biały, oryginał), brzegi można poprawić palcem. Wiele stron, zmiana kolejności, obrót, zapis do PDF, JPG albo PNG.
-  Wszystko dzieje się w telefonie, bez uprawnienia do aparatu – zdjęcie robi systemowa aplikacja Aparat.
+- **Skanuj dokument** – aparat z podglądem na żywo: zielona ramka pokazuje kartkę jeszcze przed zrobieniem zdjęcia, można robić
+  kolejne strony pod rząd. Czytnik prostuje kartkę i usuwa cienie (tryby: dokument, czarno-biały, oryginał), brzegi można poprawić
+  palcem. Zdjęcia można też dodać z galerii albo zrobić aplikacją Aparat. Zmiana kolejności, obrót, zapis do PDF, JPG albo PNG.
+  Wszystko dzieje się w telefonie. O zgodę na aparat aplikacja pyta przy pierwszym skanie; bez niej działa dodawanie zdjęć z telefonu.
 - **Ostatnio otwierane** – lista na ekranie startowym podzielona na dni, z filtrami rodzaju plików i szukaniem po nazwie, każdy rodzaj pliku ma własną ikonę z rozszerzeniem (e-faktura KSeF też). Pliki otwarte z innych aplikacji są zapamiętywane jako kopia (dostęp do oryginału wygasa), większe niż 150 MB – nie.
 - **Drukowanie** – ikona drukarki na górnym pasku albo menu **⋮ → Drukuj…**: drukarka albo „Zapisz jako PDF”. PDF drukuje się jako oryginał
   (obrócony w czytniku – tak, jak widać na ekranie),

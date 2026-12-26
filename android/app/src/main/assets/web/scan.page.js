@@ -1,6 +1,6 @@
 /*
  * Skanowanie dokumentów: strony ze zdjęć, kadrowanie, tryby obróbki i zapis do PDF, JPG albo PNG.
- * Zdjęcia robi aplikacja aparatu, a trzyma część Android (Scans.java); tu zapamiętujemy tylko
+ * Zdjęcia robi podgląd na żywo (scancam.js) albo systemowy Aparat, a trzyma je część Android (Scans.java); tu zapamiętujemy tylko
  * ustawienia stron, więc skan przetrwa zamknięcie czytnika przez system.
  */
 'use strict';
@@ -34,6 +34,7 @@ UI.done = () => { setBusy(false); done.call(UI); };
 
 UI.bar({
   menu: () => busy ? [] : [
+    { icon: 'camera', label: 'Zdjęcie aplikacją Aparat', onClick: () => Bridge.scanPhoto() },
     { icon: 'image', label: 'Dodaj zdjęcia z telefonu', onClick: () => Bridge.scanGallery() },
     ...(pages.length ? [{ icon: 'trash', label: 'Odrzuć skan', onClick: discard }] : []),
   ],
@@ -94,9 +95,42 @@ async function render(page, max) {
   return out;
 }
 
-async function findPage(page) {
+/** Rogi kartki na zdjęciu; gdy ich nie widać – ramka z podglądu, o ile kadr ma te same proporcje. */
+async function findPage(page, hint) {
   const bmp = await loadImage(page);
-  try { return ScanDoc.detect(pixels(bmp, 320)); } finally { bmp.close(); }
+  try {
+    const q = ScanDoc.detect(pixels(bmp, 320));
+    return q || (hint && Math.abs(hint.ratio / (bmp.width / bmp.height) - 1) < 0.02 ? hint.quad : null);
+  } finally {
+    bmp.close();
+  }
+}
+
+/* ---------- aparat z podglądem na żywo ---------- */
+/** Zdjęcie przekazane części Android, na które czekamy w sync(): { hint, resolve, reject }. */
+let shot = null;
+let camera = null;
+function openCamera() {
+  if (camera) return;
+  if (editor) editor.close();
+  camera = new ScanCam({
+    async shoot(blob, hint) {
+      UI.loading('Zapisuję zdjęcie…');
+      try {
+        need(Bridge.scanShotBegin());
+        await write(blob);
+        const saved = new Promise((resolve, reject) => { shot = { hint, resolve, reject }; });
+        need(Bridge.scanShotEnd());
+        await saved;
+      } catch (e) {
+        shot = null;
+        UI.done();
+        throw e;
+      }
+    },
+    onClose() { camera = null; },
+    onApp: () => Bridge.scanPhoto(),
+  });
 }
 
 /* ---------- lista stron ---------- */
@@ -108,7 +142,7 @@ async function show() {
   if (!pages.length) {
     main.replaceChildren(h('div', { class: 'empty' }, h('div', { html: icon('scan') }),
       h('div', { text: 'Połóż kartkę na ciemniejszym tle i zrób zdjęcie z góry. Brzegi kartki znajdą się same.' }),
-      h('button', { class: 'btn', html: icon('camera') + 'Zrób zdjęcie', onclick: () => Bridge.scanPhoto() }),
+      h('button', { class: 'btn', html: icon('camera') + 'Zrób zdjęcie', onclick: openCamera }),
       h('button', { class: 'btn ghost', html: icon('image') + 'Dodaj zdjęcia', onclick: () => Bridge.scanGallery() })));
     return;
   }
@@ -135,15 +169,24 @@ async function sync(fromCamera) {
   const fresh = names.filter((n) => !pages.some((p) => p.name === n))
     .map((name) => ({ name, quad: ScanDoc.FULL, rot: 0, mode: UI.store.get('scanMode', 'doc') }));
   if (fresh.length) UI.loading('Szukam brzegów kartki…');
+  const live = shot;
+  shot = null;
+  let found = true;
   for (const p of fresh) {
-    try { p.quad = (await findPage(p)) || ScanDoc.FULL; } catch (e) { console.error(e); }
+    let q = null;
+    try { q = await findPage(p, fromCamera && live && live.hint); } catch (e) { console.error(e); }
+    if (!q) found = false;
+    p.quad = q || ScanDoc.FULL;
     pages.push(p);
   }
   remember();
   UI.done();
   if (editor) editor.close();
   show();
-  if (fromCamera && fresh.length === 1) openCrop(fresh[0], true);
+  if (live) { // z podglądu na żywo: ramkę było widać, więc od razu można robić następną stronę
+    if (fresh.length) live.resolve(); else live.reject(new Error('Zdjęcie nie zostało zapisane'));
+    if (fresh.length && !found) UI.toast(`Strona ${pages.length}: nie znalazłem brzegów kartki. Ustawisz je przyciskiem „Kadruj”.`, 4500);
+  } else if (fromCamera && fresh.length === 1) openCrop(fresh[0], true);
 }
 
 function removePage(p) {
@@ -449,7 +492,7 @@ window.onBackExtra = () => {
 UI.goBack = () => { if (!window.handleBack()) Bridge.back(); };
 
 dock.append(
-  toolButton('camera', 'Strona', () => Bridge.scanPhoto()),
+  toolButton('camera', 'Strona', openCamera),
   toolButton('image', 'Zdjęcia', () => Bridge.scanGallery()),
   toolButton('save', 'Zapisz', askSave));
 
@@ -458,5 +501,5 @@ pages = UI.store.get('scan', []).filter((p) => p && known.includes(p.name) && Ar
 sync(false);
 if (Q.get('start') != null && !known.length) {
   history.replaceState(null, '', location.pathname + '?name=' + encodeURIComponent(FILE.name)); // odświeżenie nie włącza aparatu
-  Bridge.scanPhoto();
+  openCamera();
 }
