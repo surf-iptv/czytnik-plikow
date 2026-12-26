@@ -7,7 +7,7 @@ const listEl = document.getElementById('list'), chips = document.getElementById(
 let place = {};
 try { place = JSON.parse(Bridge.folderPlace()) || {}; } catch (e) { place = {}; }
 place = { path: [], sort: 'new', filter: 0, scroll: 0, shown: PAGE, ...place };
-let items = null, loaded = false, query = '', waiting = place.scroll;
+let visible = [], items = null, loaded = false, query = '', waiting = place.scroll;
 
 const here = () => (place.path.length ? place.path[place.path.length - 1] : { id: '', name: place.name });
 const keep = () => { place.scroll = main.scrollTop; Bridge.folderKeep(JSON.stringify(place)); };
@@ -20,6 +20,7 @@ UI.bar({
     onClose: () => { query = ''; render(); },
   }) }],
   menu: () => [
+    ...(visible.length ? [{ icon: 'check', label: 'Zaznacz pliki', onClick: () => picker.start() }] : []),
     { icon: 'sort', label: place.sort === 'new' ? 'Ułóż według nazwy' : 'Ułóż od najnowszych', onClick: () => { place.sort = place.sort === 'new' ? 'name' : 'new'; restart(); render(); } },
     { icon: 'refresh', label: 'Odśwież', onClick: load },
     ...(place.root === 'downloads' ? [] : [{ icon: 'trash', label: 'Usuń folder z aplikacji', onClick: forget }]),
@@ -31,6 +32,12 @@ function showTitle() {
   Bridge.setTitle(here().name);
 }
 showTitle();
+
+/** Zaznaczenie zostaje przy przechodzeniu między podfolderami, więc jedna paczka może zebrać pliki z kilku. */
+const picker = new FilePicker(listEl, {
+  all: () => visible,
+  pack: (ids) => { keep(); Bridge.packFiles(place.root, JSON.stringify(ids)); },
+});
 
 chips.append(...FILTERS.map(([text], i) => h('button', { text, onclick: () => { place.filter = i; restart(); render(); } })));
 
@@ -66,6 +73,12 @@ window.onFolderList = (root, doc, list) => {
 
 function render() {
   if (!loaded) return;
+  draw();
+  picker.paint();
+}
+
+function draw() {
+  visible = [];
   if (items === null) {
     chips.hidden = true;
     listEl.replaceChildren(h('div', { class: 'empty', text: 'Nie można odczytać tego folderu. Mógł zostać usunięty albo aplikacja nie ma już do niego dostępu.' }));
@@ -77,6 +90,7 @@ function render() {
   const dirs = place.filter ? [] : items.filter((it) => it.type === 'dir' && match(it)).sort(byName);
   const shown = files.filter((it) => FILTERS[place.filter][1](it.type) && match(it))
     .sort(place.sort === 'new' ? (a, b) => b.time - a.time || byName(a, b) : byName);
+  visible = shown;
   chips.hidden = !files.length;
   [...chips.children].forEach((b, i) => { b.classList.toggle('on', i === place.filter); b.setAttribute('aria-pressed', String(i === place.filter)); });
 
@@ -107,12 +121,13 @@ const byName = (a, b) => a.name.localeCompare(b.name, 'pl', { numeric: true, sen
 
 function fileRow(it, meta) {
   const act = (action) => { keep(); Bridge.folderFile(place.root, it.id, action, it.name); };
-  return h('div', { class: 'row' },
+  return h('div', { class: 'row', 'data-id': it.id },
     h('button', { class: 'open', onclick: () => act('open') }, fileIcon(it.name, it.type),
       h('span', { class: 't' }, h('div', { class: 'nm', text: it.name }), h('div', { class: 'meta', text: meta }))),
     h('button', { class: 'ibtn', 'aria-label': 'Więcej: ' + it.name, html: icon('more'), onclick: () => UI.openMenu([
       { icon: 'file', label: 'Otwórz', onClick: () => act('open') },
       { icon: 'share', label: 'Udostępnij', onClick: () => act('share') },
+      { icon: 'check', label: 'Zaznacz', onClick: () => { picker.start(); picker.toggle(it.id); } },
       { icon: 'zip', label: 'Spakuj do ZIP…', onClick: () => act('pack') },
     ], { name: it.name, type: it.type, meta }) }));
 }

@@ -1,6 +1,6 @@
 /* Skrypt strony index.html (wydzielony z HTML – Content-Security-Policy blokuje skrypty inline). */
   'use strict';
-  let filter = 0, query = '';
+  let filter = 0, query = '', visible = [];
 
   UI.bar({
     home: true,
@@ -11,6 +11,7 @@
       onClose: () => { query = ''; render(); },
     }) }],
     menu: () => [
+      ...(visible.length ? [{ icon: 'check', label: 'Zaznacz pliki', onClick: () => picker.start() }] : []),
       { icon: 'trash', label: 'Wyczyść listę ostatnich', onClick: clearAll },
       { icon: 'info', label: 'O aplikacji', onClick: about },
     ],
@@ -23,8 +24,7 @@
   scanBtn.innerHTML = icon('scan') + 'Skanuj';
   scanBtn.onclick = () => (Bridge ? Bridge.scanStart() : UI.toast('Skanowanie działa w aplikacji'));
   const packBtn = document.getElementById('packBtn');
-  packBtn.innerHTML = icon('zip') + 'Spakuj do ZIP';
-  packBtn.onclick = () => (Bridge ? Bridge.packStart('') : UI.toast('Pakowanie działa w aplikacji'));
+  packBtn.onclick = () => (picker.chosen.size ? picker.run() : Bridge ? Bridge.packStart('') : UI.toast('Pakowanie działa w aplikacji'));
   /* ---------- foldery ---------- */
   function renderFolders() {
     let items = [];
@@ -48,7 +48,18 @@
   chips.append(...FILTERS.map(([text], i) => h('button', { text, onclick: () => { filter = i; render(); } })));
   if (Bridge && Bridge.version) document.getElementById('ver').textContent = 'Czytnik plików ' + Bridge.version();
 
+  const picker = new FilePicker(document.getElementById('list'), {
+    all: () => visible,
+    pack: (ids) => Bridge && Bridge.packFiles('', JSON.stringify(ids)),
+    changed: (n) => { packBtn.innerHTML = icon('zip') + (n ? `Spakuj (${n})` : 'Spakuj do ZIP'); },
+  });
+
   function render() {
+    draw();
+    picker.paint();
+  }
+  function draw() {
+    visible = [];
     let items = [];
     try { items = Bridge ? JSON.parse(Bridge.recents()) : UI.store.get('demoRecents', []); } catch (e) { items = []; }
     const list = document.getElementById('list');
@@ -62,6 +73,7 @@
       return;
     }
     const shown = items.filter((it) => FILTERS[filter][1](it.type) && (!query || foldText(it.name).includes(query)));
+    visible = shown;
     if (!shown.length) {
       list.append(h('div', { class: 'empty', text: query ? 'Żaden plik na liście nie ma takiej nazwy.' : 'Na liście nie ma plików tego rodzaju.' }));
       return;
@@ -73,12 +85,13 @@
       const meta = [it.size ? UI.formatSize(it.size) : '', time].filter(Boolean).join(' · ');
       const kind = it.type === 'xml' && KsefSeen.has(it.name, it.size) ? 'ksef' : '';
       const open = () => Bridge && Bridge.openRecent(it.id);
-      list.append(h('div', { class: 'row' },
+      list.append(h('div', { class: 'row', 'data-id': it.id },
         h('button', { class: 'open', onclick: open }, fileIcon(it.name, it.type, kind),
           h('span', { class: 't' }, h('div', { class: 'nm', text: it.name }), h('div', { class: 'meta', text: meta }))),
         h('button', { class: 'ibtn', 'aria-label': 'Więcej: ' + it.name, html: icon('more'), onclick: () => UI.openMenu([
           { icon: 'file', label: 'Otwórz', onClick: open },
           { icon: 'share', label: 'Udostępnij', onClick: () => Bridge && Bridge.shareRecent(it.id) },
+          { icon: 'check', label: 'Zaznacz', onClick: () => { picker.start(); picker.toggle(it.id); } },
           { icon: 'zip', label: 'Spakuj do ZIP…', onClick: () => Bridge && Bridge.packStart(it.id) },
           { icon: 'trash', label: 'Usuń z listy', onClick: () => { Bridge && Bridge.removeRecent(it.id); render(); } },
         ], { name: it.name, type: it.type, kind, meta }) })));

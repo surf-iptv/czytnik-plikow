@@ -1706,6 +1706,29 @@ public class MainActivity extends Activity {
             });
         }
 
+        /** Paczka z plików zaznaczonych na liście: ids z listy ostatnich (root pusty) albo z folderu. */
+        @JavascriptInterface
+        public void packFiles(String root, String ids) {
+            main.post(() -> {
+                List<Uri> uris = new ArrayList<>();
+                int missing = 0;
+                try {
+                    JSONArray a = new JSONArray(ids);
+                    for (int i = 0; i < a.length(); i++) {
+                        Uri u = root.isEmpty() ? recentUri(recents.get(a.getString(i))) : outside(folders.fileUri(root, a.getString(i)));
+                        if (u == null) missing++;
+                        else uris.add(u);
+                    }
+                } catch (JSONException e) {
+                    return;
+                }
+                if (missing > 0) toast(uris.isEmpty() ? "Zaznaczone pliki nie są już dostępne" : "Pominięto niedostępne pliki: " + missing);
+                if (uris.isEmpty()) return;
+                externalLaunch = false;
+                startPack(uris);
+            });
+        }
+
         @JavascriptInterface
         public void packAdd() {
             main.post(MainActivity.this::packAdd);
