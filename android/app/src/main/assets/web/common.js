@@ -494,6 +494,7 @@ const UI = {
     const count = fb.querySelector('.count');
     let timer = null, pop = null;
     const close = () => {
+      clearTimeout(timer);
       fb.classList.remove('open');
       input.blur();
       if (pop) { pop(); pop = null; }
@@ -519,7 +520,8 @@ const UI = {
     pop = UI.pushOverlay(close);
     count.textContent = '';
     setTimeout(() => input.focus(), 50);
-    if (input.value.trim()) onSearch(input.value.trim());
+    // fraza z poprzedniego szukania: dopiero gdy strona dostanie zwracany niżej obiekt, bo onSearch z niego korzysta
+    Promise.resolve().then(() => { if (pop && input.value.trim()) onSearch(input.value.trim()); });
     return {
       count(cur, total) {
         count.textContent = total ? `${cur} z ${total}` : (input.value.trim() ? '0' : '');
