@@ -323,10 +323,8 @@ public class MainActivity extends Activity {
 
     /** Każde przejście do innej strony zeruje też nakładki – nowa strona zaczyna bez okien. */
     private void setInViewer(boolean viewer) {
-        if (pack != null) { // wyjście ze strony pakowania przerywa pakowanie
-            zipCancelled = true;
-            pack = null;
-        }
+        zipCancelled = true; // przejście do innej strony przerywa pakowanie i rozpakowywanie
+        pack = null;
         inViewer = viewer;
         overlayOpen = false;
         updateBackInterception();

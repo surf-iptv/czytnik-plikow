@@ -101,6 +101,8 @@
       title: 'Rozpakować wszystko?', body: 'Wybierz miejsce w telefonie. Powstanie tam nowy folder o nazwie archiwum.',
       buttons: [{ label: 'Anuluj' }, { label: 'Wybierz miejsce', primary: true, action: () => { Bridge.zipUnpack(charset); } }],
     })));
+  const leave = UI.goBack;
+  UI.goBack = () => { if (!working) leave(); else if (unpacking) Bridge.zipCancel(); };
   window.onZipBusy = (msg) => {
     working = true;
     unpacking = msg.startsWith('Rozpak');
