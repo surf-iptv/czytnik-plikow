@@ -144,19 +144,25 @@ final class Scans {
         }
         if (bmp == null) throw new IOException("To nie jest zdjęcie");
         int turn = 0;
+        boolean mirror = false; // odbicie w poziomie, po obrocie
         try (InputStream in = open(cr, uri, file)) {
             switch (new ExifInterface(in).getAttributeInt(ExifInterface.TAG_ORIENTATION, 1)) {
-                case ExifInterface.ORIENTATION_ROTATE_90: turn = 90; break;
+                case ExifInterface.ORIENTATION_FLIP_HORIZONTAL: mirror = true; break;
                 case ExifInterface.ORIENTATION_ROTATE_180: turn = 180; break;
+                case ExifInterface.ORIENTATION_FLIP_VERTICAL: turn = 180; mirror = true; break;
+                case ExifInterface.ORIENTATION_TRANSPOSE: turn = 90; mirror = true; break;
+                case ExifInterface.ORIENTATION_ROTATE_90: turn = 90; break;
+                case ExifInterface.ORIENTATION_TRANSVERSE: turn = 270; mirror = true; break;
                 case ExifInterface.ORIENTATION_ROTATE_270: turn = 270; break;
                 default:
             }
         } catch (IOException ignored) {
             // PNG i podobne nie mają EXIF
         }
-        if (turn == 0) return bmp;
+        if (turn == 0 && !mirror) return bmp;
         Matrix m = new Matrix();
         m.postRotate(turn);
+        if (mirror) m.postScale(-1, 1);
         Bitmap r = Bitmap.createBitmap(bmp, 0, 0, bmp.getWidth(), bmp.getHeight(), m, true);
         if (r != bmp) bmp.recycle();
         return r;
