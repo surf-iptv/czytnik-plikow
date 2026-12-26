@@ -10,6 +10,8 @@
 <style>
   #main { background: var(--bg); top: calc(var(--bar-h) + 64px); }
   .tabs2 { position: fixed; top: var(--bar-h); left: 0; right: 0; height: 64px; z-index: 20; padding: 7px 12px; background: var(--bg); }
+  .tabs2[hidden] { display: none; }
+  #main.solo { top: var(--bar-h); }
   .tabs2 .seg { max-width: 736px; margin: 0 auto; }
   .ath > .small { margin: 10px 4px 0; }
   .ath-g h2 { margin: 18px 4px 0; font-size: 17px; line-height: 1.3; }

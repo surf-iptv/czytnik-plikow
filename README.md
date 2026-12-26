@@ -19,7 +19,7 @@ pliki nie są nigdzie wysyłane.
 | **XML** | widok dokumentu: pola po polsku, powtarzające się rekordy jako tabele, zwijane sekcje, pliki base64 do otwarcia, dane podpisów XAdES; obok drzewo i kolorowany tekst |
 | **E-faktury KSeF** | FA(2)/FA(3) pokazana jak faktura (pozycje, VAT, do zapłaty, numer konta z „Kopiuj”) |
 | **E-sprawozdania finansowe** | jednostki inne: bilans, RZiS, zmiany w kapitale, przepływy z nazwami pozycji z ustawy o rachunkowości, najważniejsze liczby, informacja dodatkowa (PDF do otwarcia), podpisy |
-| **Kosztorysy ATH** (Norma, SEKO Prix) | działy i pozycje z podstawą, opisem i ilością; po rozwinięciu obliczenie ilości oraz robocizna, materiały i sprzęt; osobno zestawienie RMS. Ceny tylko takie, jakie są w pliku – narzutów czytnik nie przelicza |
+| **Kosztorysy ATH** (Norma, SEKO Prix) | działy i pozycje z podstawą, opisem i ilością; krotność, po rozwinięciu obliczenie ilości z sumami częściowymi oraz robocizna, materiały i sprzęt; osobno zestawienie RMS. Ceny tylko takie, jakie są w pliku – narzutów czytnik nie przelicza |
 | **ZIP** | lista plików z folderami; każdy plik z archiwum otwiera się w czytniku; udostępnienie i zapis paczki, rozpakowanie całości do wybranego folderu |
 | **E-maile (EML, MHT)** | nadawca, odbiorcy, treść (bez skryptów i śledzących obrazków), załączniki otwierane w czytniku |
 | **EPUB** | e-booki: rozdziały, spis treści, zapamiętane miejsce czytania, tryb nocny |

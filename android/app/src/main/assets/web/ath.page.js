@@ -29,7 +29,11 @@ function load(forced) {
   doc = Ath.parse(r.text.replace(/^\uFEFF/, ''));
   const n = doc.items;
   UI.setSub(`Kosztorys ATH · ${n.toLocaleString('pl-PL')} ${plPlural(n, 'pozycja', 'pozycje', 'pozycji')}`);
-  setView(view);
+  // sam przedmiar nie ma nakładów – zestawienie byłoby puste
+  const res = [...doc.resources.values()].some((r) => r.sum || r.total);
+  document.getElementById('tabs2').hidden = !res;
+  main.classList.toggle('solo', !res);
+  setView(res ? view : 'items');
 }
 
 function openFind() {

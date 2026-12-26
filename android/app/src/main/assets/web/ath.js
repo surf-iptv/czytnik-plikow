@@ -46,7 +46,11 @@ const Ath = {
           const notes = [clean(f[3])];
           const expr = clean((f[2] || '').replace(/<([^>]*)>/g, (_, c) => { notes.push(clean(c)); return ''; }));
           cur.rows.push({ value: num(f[0]), aux: f[1] === '0', expr, note: notes.filter(Boolean).join(', ') });
-        } else if (key === 'scn' && num(f[0]) != null) cur.rows.push({ value: num(f[0]), aux: true, note: 'Suma częściowa' });
+        } else if (key === 'scn' && num(f[0]) != null) {
+          // sumy częściowe są oznaczane literami A, B, C…; inna pozycja odwołuje się do nich jako „#p1B”
+          const k = cur.rows.filter((r) => r.part).length, name = clean(f[2]);
+          cur.rows.push({ value: num(f[0]), aux: true, part: true, note: `Suma częściowa ${k < 26 ? String.fromCharCode(65 + k) : k + 1}${name ? ' – ' + name : ''}` });
+        }
         else if (key === 'ko' && clean(f.join(' '))) cur.rows.push({ value: null, note: clean(f.join(' ')) });
       } else if (!(key in cur) || key === 'na') cur[key] = f; // pola tekstowe nie powtarzają się
     }
@@ -67,7 +71,7 @@ const Ath = {
         const own = t(p, 'uw');
         const qty = num(t(p, 'ob'));
         return {
-          no: t(p, 'nu'), name: t(p, 'na') || '(bez opisu)', qty, unit: unit(p), price: num(t(p, 'cj')) || 0, rows: p.rows,
+          no: t(p, 'nu'), name: t(p, 'na') || '(bez opisu)', qty, unit: unit(p), price: num(t(p, 'cj')) || 0, rows: p.rows, times: num(t(p, 'krn')) || 1,
           basis: [basis, own && !basis.toLowerCase().includes(own.toLowerCase()) ? own : ''].filter(Boolean).join(' – '),
           use: p.use.map((u) => {
             const r = resource(u.ref);
@@ -100,6 +104,8 @@ const Ath = {
       overheads: doc.overheads.map((o) => [t(o, 'na'), num(t(o, 'wa'))]).filter((o) => o[0] && o[1]),
     };
     doc.positions = all;
+    // dwa tytuły: kosztorysu i przedmiaru – bez żadnej ceny plik jest przedmiarem
+    if (info('na', 1) && all.every((p) => !p.price)) doc.info.kind = info('na', 1);
     return doc;
   },
 
@@ -131,7 +137,8 @@ const Ath = {
     if (sum != null) {
       wrap.append(h('section', { class: 'total' }, h('span', { class: 'lbl', text: 'Suma pozycji (ilość × cena jednostkowa z pliku)' }), h('span', { class: 'amt', text: this.money(sum, cur) })));
     } else {
-      wrap.append(h('div', { class: 'small', text: 'W pliku nie ma cen jednostkowych wszystkich pozycji, więc nie pokazuję wartości.' }));
+      wrap.append(h('div', { class: 'small', text: doc.positions.some((p) => p.price)
+        ? 'W pliku nie ma cen jednostkowych wszystkich pozycji, więc nie pokazuję sumy.' : 'Plik nie zawiera cen pozycji – pokazuję ilości i ich obliczenie.' }));
     }
     for (const g of doc.groups) {
       const s = h('section', { class: 'ath-g' }, h('h2', { class: 'lv' + Math.min(3, g.level) }, h('span', { class: 'no', text: g.no }), g.name));
@@ -148,12 +155,13 @@ const Ath = {
       h('div', { class: 'top' }, h('span', { class: 'no', text: p.no }), h('span', { class: 'basis', text: p.basis || 'bez podstawy' })),
       h('div', { class: 'nm', text: p.name }),
       h('div', { class: 'q' }, h('b', { text: `${this.num(p.qty)} ${p.unit}` }), v != null ? h('span', { text: `× ${this.money(p.price, cur)} = ${this.money(v, cur)}` }) : null)));
+    if (p.times !== 1) d.querySelector('.q').append(h('span', { text: `krotność ${this.num(p.times)}` }));
     if (p.rows.length) {
       const list = h('div', { class: 'rows' }, h('h3', { text: 'Obliczenie ilości' }));
-      const aux = p.rows.some((r) => r.aux && r.note !== 'Suma częściowa');
+      const aux = p.rows.some((r) => r.aux && !r.part);
       for (const r of p.rows) {
         // „#p10” to odwołanie do obmiaru innej pozycji
-        const expr = (r.expr || '').replace(/#p(\d+)/g, 'poz. $1');
+        const expr = (r.expr || '').replace(/#p(\d+[A-Z]?)/g, 'poz. $1');
         list.append(h('div', { class: r.aux ? 'r aux' : 'r' }, h('span', { text: [r.note, expr].filter(Boolean).join(': ') }),
           r.value == null ? null : h('b', { text: `${this.num(r.value)} ${p.unit}` })));
       }
