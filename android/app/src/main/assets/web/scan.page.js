@@ -22,8 +22,18 @@ let editor = null;
 const listNames = () => { try { return JSON.parse(Bridge.scanPages()); } catch (e) { return []; } };
 const remember = () => UI.store.set('scan', pages);
 
+/*
+ * Gdy trwa praca (wczytywanie zdjęć, przygotowanie i zapis pliku), pasek, menu i „wstecz” nie działają –
+ * drugi zapis albo odrzucenie skanu w trakcie pierwszego zepsułoby przygotowywany plik.
+ */
+let busy = false;
+const setBusy = (on) => { busy = on; for (const b of dock.children) b.disabled = on; };
+const { loading, done } = UI;
+UI.loading = (msg) => { setBusy(true); loading.call(UI, msg); };
+UI.done = () => { setBusy(false); done.call(UI); };
+
 UI.bar({
-  menu: () => [
+  menu: () => busy ? [] : [
     { icon: 'image', label: 'Dodaj zdjęcia z telefonu', onClick: () => Bridge.scanGallery() },
     ...(pages.length ? [{ icon: 'trash', label: 'Odrzuć skan', onClick: discard }] : []),
   ],
@@ -375,6 +385,7 @@ async function write(blob) {
 const need = (ok) => { if (!ok) throw new Error('Nie udało się zapisać'); };
 
 async function save(format, name) {
+  if (busy) return;
   UI.loading('Przygotowuję skan…');
   const f = FORMATS[format], n = pages.length;
   try {
@@ -430,6 +441,7 @@ window.onScanSaved = (count, gallery) => {
   });
 };
 window.onBackExtra = () => {
+  if (busy) { UI.toast('Poczekaj, aż skan będzie gotowy'); return true; }
   if (!pages.length) return false;
   discard();
   return true;

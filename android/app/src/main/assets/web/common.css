@@ -226,6 +226,7 @@ button { font: inherit; color: inherit; }
   font-size: 12px; font-weight: 500;
 }
 .dock button:active { background: rgba(255, 255, 255, .16); }
+.dock button:disabled { opacity: .45; }
 .dock svg { width: 23px; height: 23px; fill: currentColor; }
 
 /* ---------- komunikat ---------- */
