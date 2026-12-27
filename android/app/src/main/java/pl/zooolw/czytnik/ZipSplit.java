@@ -9,6 +9,7 @@ import java.io.OutputStream;
 import java.io.RandomAccessFile;
 import java.nio.charset.Charset;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.CancellationException;
 
@@ -20,19 +21,20 @@ import java.util.concurrent.CancellationException;
 final class ZipSplit {
 
     static final int MAX_PARTS = 100;
+    /** Spis treści trzymamy w pamięci; 16 MB wystarcza na 65 tysięcy plików z długimi nazwami. */
+    private static final int MAX_LISTING = 16 << 20;
     private static final int LOCAL = 0x04034b50, CENTRAL = 0x02014b50, END = 0x06054b50, DESCRIPTOR = 0x08074b50;
     private static final int END_SIZE = 22;
 
     /** Wpis archiwum: gdzie leży i ile zajmie w części razem z nagłówkami. */
     private static final class Entry {
-        String name;
-        byte[] central;
+        int at, centralLen, nameLen; // miejsce wpisu w spisie treści
         long offset, packed, crc, size;
         int localLen;
         boolean descriptor;
 
         long cost() {
-            return localLen + packed + (descriptor ? 16 : 0) + central.length;
+            return localLen + packed + (descriptor ? 16 : 0) + centralLen;
         }
     }
 
@@ -42,11 +44,14 @@ final class ZipSplit {
     }
 
     private final File file;
+    private final Charset names;
+    private final byte[] listing;
     private final List<Entry> entries = new ArrayList<>();
 
     /** Czyta spis treści archiwum; IOException, gdy jest uszkodzone albo w odmianie ZIP64. */
     ZipSplit(File file, Charset names) throws IOException {
         this.file = file;
+        this.names = names;
         try (RandomAccessFile r = new RandomAccessFile(file, "r")) {
             long len = r.length();
             int tail = (int) Math.min(len, END_SIZE + 65535);
@@ -61,8 +66,9 @@ final class ZipSplit {
             if (count == 0xFFFF || size == 0xFFFFFFFFL || start == 0xFFFFFFFFL || u16(b, e + 4) != 0) throw new IOException("Nieobsługiwana odmiana ZIP");
             // przed archiwum mogą być obce dane (np. samorozpakowujące się) – wtedy adresy są przesunięte
             long shift = end - size - start;
-            if (shift < 0 || size > Integer.MAX_VALUE) throw new IOException("Uszkodzony spis treści");
-            byte[] c = new byte[(int) size];
+            if (shift < 0) throw new IOException("Uszkodzony spis treści");
+            if (size > MAX_LISTING) throw new IOException("Za duży spis treści");
+            byte[] c = listing = new byte[(int) size];
             r.seek(end - size);
             r.readFully(c);
             byte[] h = new byte[30];
@@ -71,8 +77,9 @@ final class ZipSplit {
                 int nameLen = u16(c, p + 28), total = 46 + nameLen + u16(c, p + 30) + u16(c, p + 32);
                 if (p + total > c.length) throw new IOException("Uszkodzony spis treści");
                 Entry x = new Entry();
-                x.central = java.util.Arrays.copyOfRange(c, p, p + total);
-                x.name = new String(c, p + 46, nameLen, names);
+                x.at = p;
+                x.centralLen = total;
+                x.nameLen = nameLen;
                 x.descriptor = (u16(c, p + 8) & 8) != 0;
                 x.crc = u32(c, p + 16);
                 x.packed = u32(c, p + 20);
@@ -94,7 +101,11 @@ final class ZipSplit {
     /** Pliki, które same przekraczają limit. */
     List<String> tooBig(long limit) {
         List<String> out = new ArrayList<>();
-        for (Entry e : entries) if (e.cost() + END_SIZE > limit) out.add(e.name.substring(e.name.lastIndexOf('/') + 1));
+        for (Entry e : entries) {
+            if (e.cost() + END_SIZE <= limit) continue;
+            String name = new String(listing, e.at + 46, e.nameLen, names);
+            out.add(name.substring(name.lastIndexOf('/') + 1));
+        }
         return out;
     }
 
@@ -142,7 +153,8 @@ final class ZipSplit {
                         at += e.localLen + e.packed + (e.descriptor ? 16 : 0);
                     }
                     for (int i = 0; i < b.entries.size(); i++) {
-                        byte[] c = b.entries.get(i).central.clone();
+                        Entry e = b.entries.get(i);
+                        byte[] c = Arrays.copyOfRange(listing, e.at, e.at + e.centralLen);
                         c[34] = c[35] = 0;
                         System.arraycopy(le(starts.get(i)), 0, c, 42, 4);
                         os.write(c);
