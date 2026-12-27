@@ -100,12 +100,40 @@
     tool('folder', 'Rozpakuj', () => UI.dialog({
       title: 'Rozpakować wszystko?', body: 'Wybierz miejsce w telefonie. Powstanie tam nowy folder o nazwie archiwum.',
       buttons: [{ label: 'Anuluj' }, { label: 'Wybierz miejsce', primary: true, action: () => { Bridge.zipUnpack(charset); } }],
-    })));
+    })),
+    tool('split', 'Podziel', chooseSplit));
+
+  /* Poczta powiększa załącznik o ok. 37%, więc limit 25 MB (Gmail, Outlook.com) to ok. 18 MB pliku. */
+  function chooseSplit() {
+    const go = (mb) => { UI.store.set('splitMb', mb); Bridge.zipSplit(mb * 1e6, charset, false); };
+    const last = UI.store.get('splitMb', 18), sizes = [[18, 'Gmail, Outlook.com i podobne'], [10, 'skrzynki firmowe'], [5, 'małe skrzynki']];
+    UI.openMenu([
+      ...sizes.map(([mb, text]) => ({ icon: 'mail', label: `Do ${mb} MB – ${text}`, checked: last === mb, onClick: () => go(mb) })),
+      { icon: 'more', label: 'Inny rozmiar…', checked: !sizes.some(([mb]) => mb === last), onClick: () => {
+        const input = h('input', { type: 'text', inputmode: 'decimal', value: String(last).replace('.', ','), 'aria-label': 'Największy rozmiar części w MB' });
+        UI.dialog({ title: 'Największy rozmiar części (MB)', body: input, buttons: [{ label: 'Anuluj' }, { label: 'Podziel', primary: true, action: () => {
+          const mb = parseFloat(input.value.replace(',', '.'));
+          if (!(mb >= 0.5 && mb <= 2000)) { UI.toast('Podaj liczbę od 0,5 do 2000'); return false; }
+          go(mb);
+        } }] });
+      } },
+    ], { name: FILE.name, type: 'zip', meta: 'Jaki rozmiar może mieć jedna część?' });
+  }
+  window.onSplitProgress = (part) => UI.progress(part);
+  window.onSplitTooBig = (limit, names, pieces) => {
+    window.onZipDone();
+    const list = names.slice(0, 3).map((n) => `„${n}”`).join(', ') + (names.length > 3 ? ` i ${names.length - 3} więcej` : '');
+    UI.dialog({
+      title: 'Za duży plik na jedną część',
+      body: `${names.length === 1 ? 'Plik' : 'Pliki'} ${list} ${names.length === 1 ? 'przekracza' : 'przekraczają'} wybrany rozmiar. Mogę pociąć całą paczkę na ${pieces} ${plPlural(pieces, 'kawałek', 'kawałki', 'kawałków')}, ale odbiorca musi je najpierw połączyć w programie 7-Zip albo w Czytniku plików.`,
+      buttons: [{ label: 'Anuluj' }, { label: 'Potnij', primary: true, action: () => { Bridge.zipSplit(limit, charset, true); } }],
+    });
+  };
   const leave = UI.goBack;
   UI.goBack = () => { if (!working) leave(); else if (unpacking) Bridge.zipCancel(); };
   window.onZipBusy = (msg) => {
     working = true;
-    unpacking = msg.startsWith('Rozpak');
+    unpacking = !msg.startsWith('Zapis'); // rozpakowanie i dzielenie można przerwać
     UI.loading(unpacking ? msg + ' Wstecz przerywa.' : msg);
   };
   window.onZipProgress = (n) => { const all = entries.filter((e) => !e.d).length; if (all) UI.progress(n / all); };

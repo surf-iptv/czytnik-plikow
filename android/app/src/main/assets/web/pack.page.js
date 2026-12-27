@@ -13,7 +13,14 @@ const button = (ico, text, cls, onclick) => h('button', { class: 'btn ' + cls, h
 const add = button('plus', 'Dodaj pliki', 'ghost', () => Bridge.packAdd());
 const share = button('share', 'Spakuj i udostępnij', '', () => make(true));
 const only = button('zip', 'Tylko spakuj', 'ghost', () => make(false));
-byId('acts').append(add, share, only);
+const join = button('zip', 'Połącz części', '', () => {
+  if (busy) return;
+  busy = packing = true;
+  UI.loading('Łączę części… Wstecz przerywa.');
+  Bridge.packJoin();
+});
+const info = h('div', { class: 'join' });
+byId('acts').append(info, add, join, share, only);
 
 /** Suma rozmiarów; null, gdy któryś plik nie podaje rozmiaru (tak bywa z plikami z chmury). */
 const total = () => (files.every((f) => f.size >= 0) ? files.reduce((a, f) => a + f.size, 0) : null);
@@ -26,7 +33,25 @@ function render() {
     h('button', { class: 'ibtn', 'aria-label': 'Usuń z paczki: ' + f.name, html: icon('close'), onclick: () => { if (busy) return; Bridge.packRemove(f.id); refresh(); } }))));
   if (!files.length) byId('sum').replaceChildren(h('div', { class: 'none', text: 'Wybierz pliki, które mają trafić do paczki. Oryginały zostaną na swoim miejscu.' }));
   share.disabled = only.disabled = !files.length;
+  showJoin();
 }
+/** Same kawałki „nazwa.zip.001”, „.002”… – zamiast pakowania proponujemy ich połączenie. */
+function showJoin() {
+  const p = files.map((f) => /^(.+\.zip)\.(\d{3})$/i.exec(f.name));
+  const joinable = files.length > 0 && p.every((m) => m && m[1].toLowerCase() === p[0][1].toLowerCase());
+  for (const el of [share, only, document.querySelector('label.name')]) el.style.display = joinable ? 'none' : '';
+  join.hidden = info.hidden = !joinable;
+  if (!joinable) return;
+  const nums = new Set(p.map((m) => Number(m[2]))), max = Math.max(...nums), missing = [];
+  for (let i = 1; i <= max; i++) if (!nums.has(i)) missing.push(i);
+  const twice = nums.size < files.length;
+  join.disabled = missing.length > 0 || twice || files.length < 2;
+  info.textContent = twice ? 'Ta sama część jest na liście dwa razy – usuń powtórzoną.'
+    : missing.length ? `To kawałki paczki „${p[0][1]}”. Brakuje części: ${missing.slice(0, 10).join(', ')}. Dodaj je, żeby połączyć paczkę.`
+      : files.length < 2 ? `To pierwszy kawałek paczki „${p[0][1]}”. Dodaj pozostałe części, żeby ją połączyć.`
+        : `To kawałki paczki „${p[0][1]}”. Połącz je, gdy na liście są wszystkie części.`;
+}
+
 function refresh() {
   try { files = JSON.parse(Bridge.packList()); } catch (e) { files = []; }
   render();

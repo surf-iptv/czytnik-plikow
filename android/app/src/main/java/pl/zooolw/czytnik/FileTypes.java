@@ -117,6 +117,7 @@ final class FileTypes {
     /** Rodzaj pliku po samej nazwie – do listy folderu, bez otwierania plików; null, gdy aplikacja go nie otworzy. */
     static String byName(String name, String mime) {
         String e = ext(name);
+        if (isZipPart(name)) return "zip";
         if (TEXT_EXT.contains(e)) return "text";
         if (XML_EXT.contains(e)) return "xml";
         switch (e) {
@@ -139,6 +140,11 @@ final class FileTypes {
         if (mime.equals("application/zip")) return "zip";
         if (mime.startsWith("image/")) return "image";
         return mime.startsWith("text/") ? "text" : null;
+    }
+
+    /** Kawałek pociętej paczki: „nazwa.zip.001”. */
+    static boolean isZipPart(String name) {
+        return name != null && name.matches("(?is).+\\.zip\\.\\d{3}");
     }
 
     static String detect(InputStream raw, String name, String mime) throws IOException {

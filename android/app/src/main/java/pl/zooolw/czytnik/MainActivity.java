@@ -92,7 +92,7 @@ public class MainActivity extends Activity {
     /** Zgoda na aparat: dla podglądu na żywo na stronie skanu albo dla systemowej aplikacji Aparat. */
     private static final int REQ_CAMERA_LIVE = 6, REQ_CAMERA_APP = 7;
     private static final int REQ_PACK_ADD = 8, REQ_ZIP_SAVE = 9, REQ_UNZIP = 10;
-    private static final int REQ_FOLDER_ADD = 11, REQ_ALL_FILES = 12;
+    private static final int REQ_FOLDER_ADD = 11, REQ_ALL_FILES = 12, REQ_PARTS_SAVE = 13;
     private static final int MAX_PACK_FILES = 500;
     private static final int MAX_SCAN_PAGES = 100;
     private FrameLayout contentRoot;
@@ -143,6 +143,8 @@ public class MainActivity extends Activity {
     /** Użytkownik przerwał pakowanie albo rozpakowywanie. */
     private volatile boolean zipCancelled;
     private String unzipCharset;
+    /** Części podzielonej paczki pokazane na stronie parts.html. */
+    private volatile Parts parts;
     private Folders folders;
     /** Miejsce przeglądania folderu (JSON strony folder.html); null, gdy nie przeglądamy. Wstecz z pliku wraca właśnie tam. */
     private volatile String folderPlace;
@@ -365,7 +367,8 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode == REQ_PACK_ADD || requestCode == REQ_ZIP_SAVE || requestCode == REQ_UNZIP) {
+        if (requestCode == REQ_PACK_ADD || requestCode == REQ_ZIP_SAVE || requestCode == REQ_UNZIP
+                || requestCode == REQ_PARTS_SAVE) {
             zipResult(requestCode, resultCode == RESULT_OK, data);
             return;
         }
@@ -397,6 +400,11 @@ public class MainActivity extends Activity {
             o.uri = uri;
             o.source = sourceName(uri);
             queryMeta(o);
+            if (FileTypes.isZipPart(o.name)) { // kawałka paczki nie da się obejrzeć – prowadzimy do połączenia części
+                Uri part = outside(uri);
+                main.post(() -> startPack(Collections.singletonList(part == null ? uri : part)));
+                return;
+            }
             String mime = null;
             try {
                 mime = getContentResolver().getType(uri);
@@ -1142,6 +1150,10 @@ public class MainActivity extends Activity {
         Uri u = data.getData();
         Opened o = current;
         if (u == null) return;
+        if (request == REQ_PARTS_SAVE) {
+            saveParts(u);
+            return;
+        }
         if (o == null) {
             toast("Otwórz paczkę jeszcze raz i spróbuj ponownie");
         } else if (request == REQ_ZIP_SAVE) {
@@ -1151,18 +1163,46 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** Tworzy paczkę w pamięci aplikacji, dopisuje ją do ostatnich i pokazuje jej zawartość. */
+    private interface PackWriter {
+        void write(File dst, Zips.Progress progress) throws IOException;
+    }
+
     private void makePack(String name, boolean share) {
         List<PackItem> list = pack;
         if (list == null || list.isEmpty()) return;
+        writePack(list, Zips.fileName(name, "Paczka") + ".zip", share, (dst, progress) -> Zips.pack(list, dst, progress));
+    }
+
+    /** Łączy kawałki „nazwa.zip.001”, „.002”… – strona sprawdziła, że są wszystkie znane i bez luk. */
+    private void joinPack() {
+        List<PackItem> list = pack;
+        if (list == null || list.isEmpty()) return;
+        List<PackItem> sorted = new ArrayList<>(list);
+        for (PackItem p : sorted) if (!FileTypes.isZipPart(p.name())) return;
+        sorted.sort((a, b) -> FileTypes.ext(a.name()).compareTo(FileTypes.ext(b.name())));
+        String first = sorted.get(0).name();
+        writePack(list, Zips.fileName(first.substring(0, first.length() - 4), "Paczka.zip"), false, (dst, progress) -> {
+            ZipSplit.join(sorted, dst, progress);
+            try {
+                new ZipSplit(dst, StandardCharsets.UTF_8); // bez ostatniej części nie ma spisu treści
+            } catch (IOException e) {
+                throw new JoinException();
+            }
+        });
+    }
+
+    private static final class JoinException extends IOException {
+    }
+
+    /** Tworzy paczkę w pamięci aplikacji, dopisuje ją do ostatnich i pokazuje jej zawartość. */
+    private void writePack(List<PackItem> list, String title, boolean share, PackWriter writer) {
         zipCancelled = false;
-        String title = Zips.fileName(name, "Paczka") + ".zip";
         io.execute(() -> {
             String id = Recents.newId();
             File tmp = new File(childDir, id + ".tmp");
             long[] shown = {0};
             try {
-                Zips.pack(list, tmp, done -> {
+                writer.write(tmp, done -> {
                     long now = System.currentTimeMillis();
                     if (now - shown[0] > 120) {
                         shown[0] = now;
@@ -1204,6 +1244,8 @@ public class MainActivity extends Activity {
                 });
             } catch (CancellationException e) {
                 js("window.onPackChanged && onPackChanged()");
+            } catch (JoinException e) {
+                js("window.onPackFailed && onPackFailed(" + JSONObject.quote("Po połączeniu nie powstało poprawne archiwum. Sprawdź, czy są wszystkie części, także ostatnia.") + ")");
             } catch (Zips.SourceException e) {
                 js("window.onPackFailed && onPackFailed(" + JSONObject.quote("Nie można odczytać pliku „" + e.file + "”. Usuń go z listy albo wybierz ponownie.") + ")");
             } catch (IOException | RuntimeException e) {
@@ -1211,6 +1253,151 @@ public class MainActivity extends Activity {
             } finally {
                 deleteQuietly(tmp);
             }
+        });
+    }
+
+    /* ---------- dzielenie paczki na części do e-maila (parts.html) ---------- */
+
+    private static final class Parts {
+        final String title;
+        final boolean cut;
+        final List<File> files;
+        final List<String> names = new ArrayList<>();
+
+        /** cut – kawałki do połączenia, w innym wypadku osobne archiwa */
+        Parts(String zipName, boolean cut, List<File> files) {
+            this.title = zipName.replaceFirst("(?i)\\.zip$", "");
+            this.cut = cut;
+            this.files = files;
+            int n = files.size();
+            for (int i = 1; i <= n; i++) {
+                names.add(Zips.fileName(cut ? String.format(Locale.ROOT, "%s.zip.%03d", title, i) : title + " - część " + i + " z " + n + ".zip", "czesc" + i + ".zip"));
+            }
+        }
+    }
+
+    /** Dzieli otwartą paczkę; gdy jakiś plik jest większy niż limit, a nie wybrano cięcia, najpierw pyta o to strona. */
+    private void splitZip(long limit, String charset, boolean cut) {
+        Opened o = current;
+        if (o == null || limit < 100_000) return;
+        zipCancelled = false;
+        Charset cs = zipCharset(charset);
+        js("window.onZipBusy && onZipBusy('Dzielę paczkę…')");
+        io.execute(() -> {
+            File copy = null;
+            String failed;
+            try {
+                File src = o.local;
+                if (src == null || !src.isFile()) {
+                    src = copy = new File(childDir, Recents.newId() + ".tmp");
+                    ZipSplit.join(Collections.singletonList(new Zips.Source() {
+                        @Override
+                        public String name() {
+                            return o.name;
+                        }
+
+                        @Override
+                        public long modified() {
+                            return 0;
+                        }
+
+                        @Override
+                        public InputStream open() throws IOException {
+                            return openCurrent(o);
+                        }
+                    }), copy, done -> !zipCancelled);
+                }
+                long size = src.length();
+                if (size <= limit) {
+                    toast("Paczka mieści się w jednej wiadomości – nie trzeba jej dzielić");
+                    js("window.onZipDone && onZipDone()");
+                    return;
+                }
+                long pieces = (size + limit - 1) / limit;
+                ZipSplit zip = cut ? null : new ZipSplit(src, cs == null ? StandardCharsets.UTF_8 : cs);
+                List<String> big = cut ? Collections.emptyList() : zip.tooBig(limit);
+                if (!big.isEmpty()) {
+                    js("window.onSplitTooBig && onSplitTooBig(" + limit + "," + new JSONArray(big) + "," + pieces + ")");
+                    return;
+                }
+                if ((cut ? pieces : zip.count(limit)) > ZipSplit.MAX_PARTS) {
+                    toast("Wyszłoby ponad " + ZipSplit.MAX_PARTS + " części – wybierz większy rozmiar");
+                    js("window.onZipDone && onZipDone()");
+                    return;
+                }
+                dropParts();
+                long[] shown = {0};
+                Zips.Progress progress = done -> {
+                    long now = System.currentTimeMillis();
+                    if (now - shown[0] > 120) {
+                        shown[0] = now;
+                        js("window.onSplitProgress && onSplitProgress(" + (double) done / size + ")");
+                    }
+                    return !zipCancelled;
+                };
+                String prefix = Recents.newId() + "-";
+                List<File> files = cut ? ZipSplit.cut(src, limit, childDir, prefix, progress) : zip.split(limit, childDir, prefix, progress);
+                Parts made = new Parts(o.name, cut, files);
+                main.post(() -> {
+                    if (current != o) { // w międzyczasie otwarto coś innego
+                        for (File f : files) deleteQuietly(f);
+                        return;
+                    }
+                    parts = made;
+                    parents.push(o);
+                    current = null;
+                    setInViewer(true);
+                    web.loadUrl(BASE + "web/parts.html?name=" + enc(o.name));
+                });
+                return;
+            } catch (CancellationException e) {
+                failed = "Przerwano dzielenie paczki";
+            } catch (IOException | RuntimeException e) {
+                failed = "Nie udało się podzielić paczki – jest uszkodzona, nietypowa albo w telefonie brakuje miejsca";
+            } finally {
+                if (copy != null) deleteQuietly(copy);
+            }
+            toast(failed);
+            js("window.onZipDone && onZipDone()");
+        });
+    }
+
+    private void dropParts() {
+        Parts p = parts;
+        parts = null;
+        if (p != null) for (File f : p.files) deleteQuietly(f);
+    }
+
+    private void sendPart(int i) {
+        Parts p = parts;
+        if (p == null || i < 0 || i >= p.files.size()) return;
+        int n = p.files.size();
+        String text = !p.cut ? null : "Część " + (i + 1) + " z " + n + ". Zapisz wszystkie części w jednym folderze i otwórz plik "
+                + p.names.get(0) + " w programie 7-Zip albo połącz je w aplikacji Czytnik plików.";
+        shareUri(FilesProvider.uriFor(this, p.files.get(i), p.names.get(i)), p.names.get(i),
+                p.cut ? "application/octet-stream" : "application/zip", p.title + " – część " + (i + 1) + " z " + n, text);
+    }
+
+    private void saveParts(Uri tree) {
+        Parts p = parts;
+        if (p == null) return;
+        js("window.onPartsBusy && onPartsBusy(true)");
+        io.execute(() -> {
+            List<Uri> made = new ArrayList<>();
+            try {
+                Uri dir = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree));
+                for (int i = 0; i < p.files.size(); i++) {
+                    Uri u = DocumentsContract.createDocument(getContentResolver(), dir, "application/octet-stream", p.names.get(i));
+                    if (u == null) throw new IOException("Brak dostępu");
+                    made.add(u);
+                    Scans.write(getContentResolver(), p.files.get(i), u);
+                }
+                toast("Zapisano wszystkie części");
+            } catch (IOException | RuntimeException e) {
+                for (Uri u : made) deleteDocument(u);
+                toast("Nie udało się zapisać części. Sprawdź wolne miejsce albo wybierz inny folder.");
+            }
+            js("window.onPartsBusy && onPartsBusy(false)");
         });
     }
 
@@ -1467,6 +1654,10 @@ public class MainActivity extends Activity {
     }
 
     private void shareUri(Uri u, String name, String mime) {
+        shareUri(u, name, mime, null, null);
+    }
+
+    private void shareUri(Uri u, String name, String mime, String subject, String text) {
         if (u == null) {
             toast("Plik nie jest już dostępny");
             return;
@@ -1475,6 +1666,8 @@ public class MainActivity extends Activity {
         s.setType(mime);
         s.putExtra(Intent.EXTRA_STREAM, u);
         s.setClipData(ClipData.newRawUri(name, u));
+        if (subject != null) s.putExtra(Intent.EXTRA_SUBJECT, subject);
+        if (text != null) s.putExtra(Intent.EXTRA_TEXT, text);
         s.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
         try {
             startActivity(Intent.createChooser(s, "Udostępnij: " + name));
@@ -1758,6 +1951,40 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void packMake(String name, boolean share) {
             main.post(() -> makePack(name, share));
+        }
+
+        @JavascriptInterface
+        public void packJoin() {
+            main.post(MainActivity.this::joinPack);
+        }
+
+        /** limit – największy rozmiar części w bajtach; cut – pocięcie na kawałki do połączenia */
+        @JavascriptInterface
+        public void zipSplit(double limit, String charset, boolean cut) {
+            main.post(() -> splitZip((long) limit, charset, cut));
+        }
+
+        @JavascriptInterface
+        public String partsList() {
+            JSONObject out = new JSONObject();
+            Parts p = parts;
+            try {
+                JSONArray a = new JSONArray();
+                if (p != null) for (int i = 0; i < p.files.size(); i++) a.put(new JSONObject().put("name", p.names.get(i)).put("size", p.files.get(i).length()));
+                out.put("cut", p != null && p.cut).put("parts", a);
+            } catch (JSONException ignored) {
+            }
+            return out.toString();
+        }
+
+        @JavascriptInterface
+        public void partSend(int index) {
+            main.post(() -> sendPart(index));
+        }
+
+        @JavascriptInterface
+        public void partsSave() {
+            main.post(() -> startScanActivity(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), REQ_PARTS_SAVE));
         }
 
         @JavascriptInterface

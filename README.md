@@ -44,7 +44,9 @@ Nieobsługiwane (z jasnym komunikatem i przyciskiem „Otwórz w innej aplikacji
 - **Spakuj do ZIP** – wybór plików (z telefonu, z listy ostatnich albo „Udostępnij → Czytnik plików” kilku plików naraz), nazwa i paczka gotowa
   do udostępnienia lub zapisania w telefonie. Kilka plików naraz: przytrzymanie pliku na liście ostatnich albo w folderze zaczyna zaznaczanie
   (przesuwanie palca zaznacza kolejne, dotknięcie dodaje lub usuwa), a **Spakuj** u góry po prawej tworzy z nich paczkę. Paczka do 150 MB zostaje na liście ostatnich, więc można ją udostępnić później.
-  Na dole otwartej paczki są przyciski **Udostępnij**, **Zapisz** i **Rozpakuj** (do nowego folderu w wybranym miejscu). Archiwów z hasłem nie obsługuje.
+  Na dole otwartej paczki są przyciski **Udostępnij**, **Zapisz** i **Rozpakuj** (do nowego folderu w wybranym miejscu),
+  a **Podziel** robi z niej części pod załączniki e-mail (18, 10, 5 MB albo własny rozmiar). Każda część to osobny ZIP z całymi plikami, więc otwiera się
+  bez łączenia. Gdy pojedynczy plik przekracza limit, paczkę można pociąć na `nazwa.zip.001`, `.002`… – łączy je 7-Zip albo „Połącz części” w czytniku. Archiwów z hasłem nie obsługuje.
 - **Ostatnio otwierane** – lista na ekranie startowym podzielona na dni, z filtrami rodzaju plików i szukaniem po nazwie, każdy rodzaj pliku ma własną ikonę z rozszerzeniem (e-faktura KSeF też). Pliki otwarte z innych aplikacji są zapamiętywane jako kopia (dostęp do oryginału wygasa), większe niż 150 MB – nie.
 - **Drukowanie** – ikona drukarki na górnym pasku albo menu **⋮ → Drukuj…**: drukarka albo „Zapisz jako PDF”. PDF drukuje się jako oryginał
   (obrócony w czytniku – tak, jak widać na ekranie),
