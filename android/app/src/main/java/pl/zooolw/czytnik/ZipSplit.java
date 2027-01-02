@@ -24,7 +24,8 @@ final class ZipSplit {
     /** Spis treści trzymamy w pamięci; 16 MB wystarcza na 65 tysięcy plików z długimi nazwami. */
     private static final int MAX_LISTING = 16 << 20;
     private static final int LOCAL = 0x04034b50, CENTRAL = 0x02014b50, END = 0x06054b50, DESCRIPTOR = 0x08074b50;
-    private static final int END_SIZE = 22;
+    private static final int LOCATOR64 = 0x07064b50, END64 = 0x06064b50;
+    private static final int END_SIZE = 22, END64_SIZE = 56;
 
     /** Wpis archiwum: gdzie leży i ile zajmie w części razem z nagłówkami. */
     private static final class Entry {
@@ -96,6 +97,51 @@ final class ZipSplit {
                 p += total;
             }
         }
+    }
+
+    /**
+     * Czy archiwum jest całe: spis treści jest na końcu i dokładnie tam, gdzie wskazuje zakończenie.
+     * Działa też dla ZIP64 i bardzo długich spisów, których dzielenie nie obsługuje.
+     */
+    static boolean complete(File file) {
+        try (RandomAccessFile r = new RandomAccessFile(file, "r")) {
+            long len = r.length();
+            int tail = (int) Math.min(len, END_SIZE + 65535);
+            byte[] b = read(r, len - tail, tail);
+            int e = tail - END_SIZE;
+            while (e >= 0 && !(i32(b, e) == END && e + END_SIZE + u16(b, e + 20) <= tail)) e--;
+            if (e < 0) return false;
+            long size = u32(b, e + 12), start = u32(b, e + 16), end = len - tail + e;
+            byte[] loc = end >= 20 ? read(r, end - 20, 20) : new byte[20];
+            if (i32(loc, 0) == LOCATOR64) {
+                long at = i64(loc, 8);
+                if (at < 0 || at > end - 20 - END64_SIZE) return false;
+                byte[] z = read(r, at, END64_SIZE);
+                if (i32(z, 0) != END64) { // obce dane przed archiwum przesuwają adresy
+                    at = end - 20 - END64_SIZE;
+                    z = read(r, at, END64_SIZE);
+                    if (i32(z, 0) != END64) return false;
+                }
+                size = i64(z, 40);
+                start = i64(z, 48);
+                end = at;
+            }
+            if (size < 0 || start < 0 || size > end || start > end - size) return false;
+            return size == 0 || size >= 46 && i32(read(r, end - size, 4), 0) == CENTRAL;
+        } catch (IOException e) {
+            return false;
+        }
+    }
+
+    private static byte[] read(RandomAccessFile r, long at, int n) throws IOException {
+        byte[] b = new byte[n];
+        r.seek(at);
+        r.readFully(b);
+        return b;
+    }
+
+    private static long i64(byte[] b, int p) {
+        return u32(b, p) | u32(b, p + 4) << 32;
     }
 
     /** Pliki, które same przekraczają limit. */

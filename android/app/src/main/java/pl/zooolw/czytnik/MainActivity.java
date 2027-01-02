@@ -1218,11 +1218,7 @@ public class MainActivity extends Activity {
         String first = sorted.get(0).name();
         writePack(list, Zips.fileName(first.substring(0, first.length() - 4), "Paczka.zip"), false, (dst, progress) -> {
             ZipSplit.join(sorted, dst, progress);
-            try {
-                new ZipSplit(dst, StandardCharsets.UTF_8); // bez ostatniej części nie ma spisu treści
-            } catch (IOException e) {
-                throw new JoinException();
-            }
+            if (!ZipSplit.complete(dst)) throw new JoinException(); // bez ostatniej części nie ma spisu treści
         });
     }
 
