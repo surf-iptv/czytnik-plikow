@@ -64,24 +64,35 @@ const Tables = {
   },
 
   /** Data tak, jak w arkuszu; amerykański zapis daty krótkiej (m/d/rr) to w pliku „data według języka”, więc po polsku. */
-  date(c) {
+  date(c, date1904) {
     const us = /^m{1,2}\/d{1,2}\/y{2,4}( h{1,2}:mm)?$/i.exec(c.z);
     if (!us && c.w != null) return c.w;
+    const o = { date1904 }; // pliki ze starszego Excela na Maca liczą dni od 1904 r.
     try {
-      return XLSX.SSF.format(us ? this.DATE + (us[1] || '') : c.z, c.v);
+      return XLSX.SSF.format(us ? this.DATE + (us[1] || '') : c.z, c.v, o);
     } catch (e) { // format, którego SheetJS nie zna
-      return XLSX.SSF.format(this.DATE, c.v);
+      return XLSX.SSF.format(this.DATE, c.v, o);
     }
   },
 
+  /** Daty liczone od 1904 r. na zwykłe – SheetJS nie zapisuje w ODS informacji o początku liczenia. */
+  to1900(wb) {
+    for (const ws of Object.values(wb.Sheets)) {
+      for (const row of ws['!data'] || []) {
+        for (const c of row || []) if (c && c.t === 'n' && c.z && XLSX.SSF.is_date(c.z) && /[dy]/i.test(c.z.replace(/\[[^\]]*\]|"[^"]*"/g, ''))) c.v += 1462;
+      }
+    }
+    wb.Workbook.WBProps.date1904 = false;
+  },
+
   /** Wartości bez formuł; liczby z przecinkiem i separator „;” – tak otwiera je polski Excel. */
-  toCsv(ws) {
+  toCsv(ws, date1904 = false) {
     const rows = ws['!data'] || [], out = [];
     for (let r = 0; r < rows.length; r++) {
       const line = [];
       (rows[r] || []).forEach((c, i) => {
         let v = '';
-        if (c && c.t === 'n') v = c.z && XLSX.SSF.is_date(c.z) ? this.date(c) : String(Number(c.v.toPrecision(15))).replace('.', ',');
+        if (c && c.t === 'n') v = c.z && XLSX.SSF.is_date(c.z) ? this.date(c, date1904) : String(Number(c.v.toPrecision(15))).replace('.', ',');
         else if (c && c.t === 'b') v = c.v ? 'PRAWDA' : 'FAŁSZ';
         else if (c && c.t === 'e') v = c.w || '#BŁĄD';
         else if (c && c.v != null) v = String(c.v);

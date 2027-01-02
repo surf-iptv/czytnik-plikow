@@ -191,9 +191,11 @@ async function sheets(list, step) {
   XLSX.SSF.load('dd\\.mm\\.yyyy hh:mm', 22);
   await each(list, step, async (f) => {
     const wb = XLSX.read(new Uint8Array(await bytes(f)), { type: 'array', dense: true, cellNF: true, cellStyles: target !== 'csv' });
+    const props = (wb.Workbook || {}).WBProps || {};
+    if (target === 'ods' && props.date1904) Tables.to1900(wb);
     if (target !== 'csv') { await book(wb, f); return; }
     const hidden = (i) => !!(((wb.Workbook || {}).Sheets || [])[i] || {}).Hidden;
-    const made = wb.SheetNames.map((n, i) => [n, hidden(i) ? '' : Tables.toCsv(wb.Sheets[n])]).filter((x) => x[1]);
+    const made = wb.SheetNames.map((n, i) => [n, hidden(i) ? '' : Tables.toCsv(wb.Sheets[n], !!props.date1904)]).filter((x) => x[1]);
     if (!made.length) throw new Error('Arkusz jest pusty');
     for (const [n, csv] of made) await out(unique(made.length > 1 ? `${Made.base(f.name)} - ${Made.base(n + '.csv')}` : Made.base(f.name), 'csv'), new Blob([csv]));
   });
