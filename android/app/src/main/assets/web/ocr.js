@@ -49,10 +49,11 @@ function showText(text, name) {
   const area = h('textarea', { class: 'text', spellcheck: 'false', 'aria-label': 'Odczytany tekst' });
   area.value = text;
   const title = h('input', { type: 'text', value: name, maxlength: 100, autocomplete: 'off', enterkeyhint: 'done', 'aria-label': 'Nazwa pliku' });
-  let pop, saved = '';
+  let pop, saved = '', preparing = false;
   const prepare = async (then) => {
-    if (Made.busy) return;
+    if (Made.busy || preparing) return;
     if (!area.value.trim()) { UI.toast('Nie ma tekstu do zapisania'); return; }
+    preparing = true;
     try {
       Made.clear();
       // znacznik UTF-8 i końce wierszy Windows – polskie litery będą dobre także w starych edytorach
@@ -63,6 +64,8 @@ function showText(text, name) {
     } catch (e) {
       console.error(e);
       UI.toast('Nie udało się przygotować pliku – sprawdź wolne miejsce w telefonie');
+    } finally {
+      preparing = false;
     }
   };
   const close = () => { el.remove(); pop(); };

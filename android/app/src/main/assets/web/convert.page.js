@@ -228,7 +228,8 @@ async function each(list, step, work) {
 }
 
 async function run(kind, name) {
-  if (busy) return;
+  if (busy || Made.busy) return;
+  UI.loading('Konwertuję…'); // od razu – drugie naciśnięcie w trakcie ładowania bibliotek nie może zacząć drugiej konwersji
   used.clear();
   results.length = failed.length = 0;
   Made.clear();
