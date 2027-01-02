@@ -8,8 +8,11 @@
 const ScanDoc = {
   FULL: [[0, 0], [1, 0], [1, 1], [0, 1]],
 
-  /** Szuka czworokąta kartki na małym obrazie (dłuższy bok ok. 320 px). Zwraca rogi albo null. */
-  detect({ data, width: w, height: ht }) {
+  /**
+   * Szuka czworokąta kartki na małym obrazie (dłuższy bok ok. 320 px). Zwraca rogi albo null.
+   * careful – więcej możliwych krawędzi (wzorzysty obrus); wolniej, więc nie w podglądzie na żywo.
+   */
+  detect({ data, width: w, height: ht }, careful = false) {
     const n = w * ht;
     // rozmycie usuwa drobny druk, zostają długie krawędzie
     const ch = [0, 1, 2].map((c) => {
@@ -68,12 +71,12 @@ const ScanDoc = {
         if (!ok(t)) continue;
         for (let r = 0; r <= 2 * R; r++) {
           const v = acc[t * (2 * R + 1) + r];
-          if (v > Math.min(w, ht) * 0.12) a.push([v, t, r - R]);
+          if (v > Math.min(w, ht) * (careful ? 0.08 : 0.12)) a.push([v, t, r - R]);
         }
       }
       a.sort((p, q) => q[0] - p[0]);
       for (const l of a) {
-        if (lines[key].length >= 14) break;
+        if (lines[key].length >= (careful ? 26 : 14)) break;
         const same = lines[key].some((m) => {
           let dt = Math.abs(m[1] - l[1]), r = l[2];
           if (dt > T / 2) { dt = T - dt; r = -r; }
@@ -82,6 +85,29 @@ const ScanDoc = {
         if (!same) lines[key].push(l);
       }
     }
+    // kartka wychodząca poza kadr: jej bokiem jest brzeg zdjęcia (czwarty element – „to nie jest krawędź”)
+    lines.h.push([0, T / 2, 1, true], [0, T / 2, ht - 2, true]);
+    lines.v.push([0, 0, 1, true], [0, 0, w - 2, true]);
+
+    // jasność bez drobnego druku: najjaśniejszy punkt w pobliżu (w środku strony to papier, na wzorzystym obrusie bywa różnie)
+    const top = this.brightest(lum, w, ht, 3);
+    const median = (a) => a.sort((p, q) => p - q)[a.length >> 1];
+    /** Jaka część wnętrza wygląda jak papier: jasna i gładka. Cień na kartce jest dozwolony, wzór obrusa nie. */
+    const fill = (q) => {
+      const v = [], G = 14;
+      for (let i = 0; i < G; i++) {
+        for (let j = 0; j < G; j++) {
+          const a = 0.04 + 0.92 * i / (G - 1), b = 0.04 + 0.92 * j / (G - 1);
+          const x = (q[0][0] * (1 - a) + q[1][0] * a) * (1 - b) + (q[3][0] * (1 - a) + q[2][0] * a) * b;
+          const y = (q[0][1] * (1 - a) + q[1][1] * a) * (1 - b) + (q[3][1] * (1 - a) + q[2][1] * a) * b;
+          const X = Math.min(w - 7, Math.max(6, x | 0)), Y = Math.min(ht - 7, Math.max(6, y | 0)), k = Y * w + X;
+          const near = [top[k], top[k - 6], top[k + 6], top[k - 6 * w], top[k + 6 * w]];
+          v.push([top[k], lum[k], Math.min(...near) / Math.max(...near)]);
+        }
+      }
+      const m = median(v.map((p) => p[0]));
+      return v.filter((p) => p[0] > m * 0.45 && p[1] > p[0] * 0.6 && p[2] > 0.8).length / v.length;
+    };
 
     const cross = (a, b) => {
       const d = cos[a[1]] * sin[b[1]] - sin[a[1]] * cos[b[1]];
@@ -91,12 +117,12 @@ const ScanDoc = {
     const mx = w * 0.04, my = ht * 0.04;
     const inside = (p) => p && p[0] > -mx && p[1] > -my && p[0] < w + mx && p[1] < ht + my;
     /** Jaka część boku leży na krawędzi i czy po wewnętrznej stronie jest jaśniej (papier). */
-    const side = (a, b, cx, cy) => {
+    const side = (a, b, cx, cy, frame) => {
       const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
       let nx = (b[1] - a[1]) / len, ny = -(b[0] - a[0]) / len;
       if (nx * (cx - a[0]) + ny * (cy - a[1]) < 0) { nx = -nx; ny = -ny; }
       const S = Math.max(20, Math.min(80, Math.round(len / 3)));
-      let hit = 0, bright = 0;
+      let hit = 0, bright = 0, apart = 0;
       const at = (arr, x, y) => (x >= 0 && y >= 0 && x < w && y < ht ? arr[Math.floor(y) * w + Math.floor(x)] : -1);
       for (let s = 0; s < S; s++) {
         const f = 0.03 + 0.94 * s / (S - 1);
@@ -107,9 +133,12 @@ const ScanDoc = {
           const i = py * w + px;
           if (edge[i] && Math.abs(gx[i] * nx + gy[i] * ny) > 0.88 * mag[i]) { hit++; break; }
         }
-        if (at(lum, x + nx * 5, y + ny * 5) > at(lum, x - nx * 5, y - ny * 5) + 2) bright++;
+        const out = (at(lum, x - nx * 4, y - ny * 4) + at(lum, x - nx * 7, y - ny * 7)) / 2;
+        const paper = at(top, x + nx * 5, y + ny * 5);
+        if (paper > out + 3) bright++;
+        if (paper > at(top, x - nx * 8, y - ny * 8) + 4) apart++; // za krawędzią nie ma dalszego ciągu kartki
       }
-      return [hit / S, bright / S];
+      return frame ? [0.55, 0.55, 1] : [hit / S, bright / S, apart / S];
     };
 
     let best = null, bestScore = 0;
@@ -117,19 +146,25 @@ const ScanDoc = {
       for (let j = i + 1; j < lines.h.length; j++) {
         for (let k = 0; k < lines.v.length; k++) {
           for (let l = k + 1; l < lines.v.length; l++) {
+            const set = [lines.h[i], lines.v[l], lines.h[j], lines.v[k]], frames = set.filter((z) => z[3]).length;
+            if (frames > 2) continue;
             const c = [cross(lines.h[i], lines.v[k]), cross(lines.h[i], lines.v[l]), cross(lines.h[j], lines.v[k]), cross(lines.h[j], lines.v[l])];
             if (!c.every(inside)) continue;
             const q = this.order(c);
             if (!this.convex(q)) continue;
             const area = this.area(q) / n;
-            if (area < 0.1) continue;
+            if (area < 0.1 || 2 * (0.35 + 0.65 * Math.sqrt(area)) <= bestScore) continue;
             const cx = (q[0][0] + q[1][0] + q[2][0] + q[3][0]) / 4, cy = (q[0][1] + q[1][1] + q[2][1] + q[3][1]) / 4;
-            const sides = q.map((p, m) => side(p, q[(m + 1) % 4], cx, cy));
+            const onFrame = (a, b) => frames > 0 && ((a[0] < 3 && b[0] < 3) || (a[1] < 3 && b[1] < 3) || (a[0] > w - 4 && b[0] > w - 4) || (a[1] > ht - 4 && b[1] > ht - 4));
+            const sides = q.map((p, m) => side(p, q[(m + 1) % 4], cx, cy, onFrame(p, q[(m + 1) % 4])));
             const sup = sides.map((s) => s[0]);
             const min = Math.min(...sup), avg = sup.reduce((a, b) => a + b) / 4;
             if (min < 0.3 || avg < 0.5) continue;
+            if (frames && sides.some((s) => s[2] < 0.5)) continue; // linia w druku, a nie brzeg uciętej kartki
             const paper = sides.reduce((a, s) => a + s[1], 0) / 4;
-            const score = (avg + min) * (0.35 + 0.65 * Math.sqrt(area)) * (0.6 + 0.4 * paper);
+            let score = (avg + min) * (0.35 + 0.65 * Math.sqrt(area)) * (0.3 + 0.7 * paper) * (0.4 + 0.6 * Math.min(...sides.map((s) => s[2])));
+            if (score <= bestScore) continue;
+            score *= fill(q) ** 2;
             if (score > bestScore) { bestScore = score; best = q; }
           }
         }
@@ -140,6 +175,26 @@ const ScanDoc = {
     // odrobinę do środka, żeby na brzegach nie został pasek blatu
     const mid = [0, 1].map((k) => best.reduce((a, p) => a + p[k], 0) / 4);
     return best.map(([x, y]) => [lim((x + (mid[0] - x) * 0.008 + 0.5) / w), lim((y + (mid[1] - y) * 0.008 + 0.5) / ht)]);
+  },
+
+  /** Najjaśniejszy punkt w kwadracie o boku 2r + 1. */
+  brightest(a, w, ht, r) {
+    const b = new Float32Array(a.length), c = new Float32Array(a.length);
+    for (let y = 0; y < ht; y++) {
+      for (let x = 0; x < w; x++) {
+        let m = 0;
+        for (let d = Math.max(0, x - r); d <= Math.min(w - 1, x + r); d++) m = Math.max(m, a[y * w + d]);
+        b[y * w + x] = m;
+      }
+    }
+    for (let y = 0; y < ht; y++) {
+      for (let x = 0; x < w; x++) {
+        let m = 0;
+        for (let d = Math.max(0, y - r); d <= Math.min(ht - 1, y + r); d++) m = Math.max(m, b[d * w + x]);
+        c[y * w + x] = m;
+      }
+    }
+    return c;
   },
 
   blur(a, w, ht, r) {

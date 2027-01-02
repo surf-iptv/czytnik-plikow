@@ -102,7 +102,7 @@ async function render(page, max) {
 async function findPage(page, hint) {
   const bmp = await loadImage(page);
   try {
-    const q = ScanDoc.detect(pixels(bmp, 320));
+    const q = ScanDoc.detect(pixels(bmp, 320), true);
     return q || (hint && Math.abs(hint.ratio / (bmp.width / bmp.height) - 1) < 0.02 ? hint.quad : null);
   } finally {
     bmp.close();
@@ -181,7 +181,7 @@ async function sync(fromCamera) {
     try { q = await findPage(p, fromCamera && live && live.hint); } catch (e) { console.error(e); }
     if (!q) found = false;
     p.quad = q || ScanDoc.FULL;
-    pages.push(p);
+    if (!pages.some((x) => x.name === p.name)) pages.push(p);
   }
   remember();
   UI.done();
@@ -421,12 +421,19 @@ async function forReading(p) {
 async function readText(name) {
   if (busy || !pages.length) return;
   const n = pages.length, out = [];
+  let turned = false;
   UI.loading(n > 1 ? `Czytam tekst – strona 1 z ${n}…` : 'Czytam tekst…');
   try {
     for (let i = 0; i < n; i++) {
       if (i) UI.loading(`Czytam tekst – strona ${i + 1} z ${n}…`);
       const c = await forReading(pages[i]);
-      out.push(await Ocr.read(c, (f) => UI.progress((i + f) / n)));
+      const { text, turn } = await Ocr.read(c, (f) => UI.progress((i + f) / n));
+      out.push(text);
+      if (turn && pages[i]) { // strona leżała bokiem albo do góry nogami – na liście też ma być prosto
+        pages[i].rot = (pages[i].rot + turn) % 4;
+        remember();
+        turned = true;
+      }
       c.width = c.height = 0;
     }
   } catch (e) {
@@ -438,8 +445,9 @@ async function readText(name) {
     await Ocr.stop(); // model zajmuje dużo pamięci
   }
   UI.done();
+  if (turned) show();
   const text = out.filter(Boolean).join('\n\n');
-  if (!text) UI.dialog({ title: 'Nie znalazłem tekstu', body: 'Sprawdź, czy strona nie jest obrócona i czy kadr obejmuje cały tekst. Najlepiej wychodzi wyraźny druk, pismo ręczne gorzej.' });
+  if (!text) UI.dialog({ title: 'Nie znalazłem tekstu', body: 'Sprawdź, czy kadr obejmuje kartkę i czy litery są ostre (przy drobnym druku zrób zdjęcie z bliska). Najlepiej wychodzi wyraźny druk, pismo ręczne gorzej.' });
   else showText(text, name);
 }
 

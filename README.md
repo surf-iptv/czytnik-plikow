@@ -39,7 +39,7 @@ Nieobsługiwane (z jasnym komunikatem i przyciskiem „Otwórz w innej aplikacji
   palcem. Zdjęcia można też dodać z galerii albo zrobić aplikacją Aparat. Zmiana kolejności, obrót, zapis do PDF, JPG albo PNG.
   Wszystko dzieje się w telefonie. O zgodę na aparat aplikacja pyta przy pierwszym skanie; bez niej działa dodawanie zdjęć z telefonu.
 - **Tekst ze zdjęcia** – zdjęcie kartki (albo otwarty obraz i przycisk „Odczytaj tekst”, albo skan zapisywany jako TXT) zamienia na tekst
-  w telefonie, bez internetu. Kartka jest najpierw prostowana i oczyszczana z cieni. Tekst można poprawić, skopiować, wysłać albo zapisać do TXT.
+  w telefonie, bez internetu. Kartka jest najpierw wycinana z tła, prostowana i oczyszczana z cieni, a leżąca bokiem albo do góry nogami – sama obracana. Tekst można poprawić, skopiować, wysłać albo zapisać do TXT.
   Działa dla druku po polsku; pismo odręczne i tabele wychodzą słabiej. Wymaga Android System WebView 91 lub nowszego.
 - **Konwertuj** – zdjęcia (JPG, PNG, WEBP, HEIC, BMP, SVG…) na jeden PDF albo na JPG/PNG, strony PDF na JPG/PNG (200 dpi), arkusze na CSV, XLSX
   albo ODS, CSV na XLSX albo ODS, kosztorys ATH na arkusz. Wejście z ekranu głównego, z menu ⋮ otwartego pliku albo po zaznaczeniu kilku plików.

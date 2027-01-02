@@ -26,9 +26,90 @@ const Ocr = {
 
   async read(canvas, progress) {
     await this.start();
+    const sideways = this.sideways(canvas);
+    if (!sideways) { // zwykle strona leży prosto i jeden odczyt wystarcza
+      this.onProgress = progress;
+      const w = await this.words(canvas);
+      if (w.sure) return { text: this.tidy(w.text), turn: 0 };
+    }
+    const turn = await this.findTurn(canvas, sideways), page = turn ? this.turned(canvas, turn) : canvas;
     this.onProgress = progress;
-    const { data } = await this.worker.recognize(canvas);
-    return this.tidy(data.text);
+    const words = await this.words(page);
+    if (page !== canvas) page.width = page.height = 0;
+    return { text: this.tidy(words.text), turn };
+  },
+
+  /** Kopia obrócona o ćwierćobroty w prawo i zmniejszona do max pikseli. */
+  turned(c, turn, max = Infinity) {
+    const k = Math.min(1, max / Math.max(c.width, c.height)), w = Math.round(c.width * k), ht = Math.round(c.height * k);
+    const o = document.createElement('canvas'), g = o.getContext('2d');
+    o.width = turn % 2 ? ht : w;
+    o.height = turn % 2 ? w : ht;
+    g.imageSmoothingQuality = 'high';
+    g.translate(o.width / 2, o.height / 2);
+    g.rotate(turn * Math.PI / 2);
+    g.drawImage(c, -w / 2, -ht / 2, w, ht);
+    return o;
+  },
+
+  /**
+   * Czy wiersze biegną w pionie: w poprzek wierszy jasność skacze (wiersz – odstęp), wzdłuż nich się uśrednia.
+   * Liczone w kaflach, żeby margines, kolumny i lekkie przekrzywienie nie przeszkadzały.
+   */
+  sideways(c) {
+    const s = this.turned(c, 0, 1200), { width: w, height: ht } = s, d = s.getContext('2d').getImageData(0, 0, w, ht).data, T = 100;
+    let rows = 0, cols = 0;
+    for (let ty = 0; ty + T <= ht; ty += T) {
+      for (let tx = 0; tx + T <= w; tx += T) {
+        const r = new Float32Array(T), q = new Float32Array(T);
+        for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) { const v = d[((ty + y) * w + tx + x) * 4 + 1] / T; r[y] += v; q[x] += v; }
+        const jump = (a) => { let m = 0; for (let i = 2; i < T; i++) m += Math.abs(a[i] - a[i - 2]); return m; };
+        const a = jump(r), b = jump(q);
+        if (a + b > 150) { if (a > b) rows++; else cols++; }
+      }
+    }
+    s.width = s.height = 0;
+    return cols > rows;
+  },
+
+  /** O ile ćwierćobrotów w prawo obrócić stronę, żeby tekst był prosto. Porównuje szybkie odczyty zmniejszonej strony. */
+  async findTurn(canvas, sideways) {
+    this.onProgress = null;
+    const order = sideways ? [1, 3, 0, 2] : [0, 2, 1, 3], got = [];
+    for (const turn of order) {
+      const c = this.turned(canvas, turn, 1800), { score, sure } = await this.words(c);
+      c.width = c.height = 0;
+      got.push([score, turn]);
+      if (sure) break; // prawie same pewne słowa – dalej nie trzeba szukać
+      if (got.length === 2 && Math.max(got[0][0], got[1][0]) > 60) break; // kierunek wierszy dobry, wybór z dwóch
+    }
+    return got.sort((a, b) => b[0] - a[0])[0][1];
+  },
+
+  /** Odczyt bez wierszy, które są śmieciami (wzór obrusa, plamy), z oceną: liczba liter w pewnych słowach. */
+  async words(canvas) {
+    const { data } = await this.worker.recognize(canvas, {}, { text: false, blocks: true });
+    const out = [];
+    let score = 0, all = 0;
+    for (const b of data.blocks || []) {
+      for (const p of b.paragraphs) {
+        const lines = [];
+        for (const l of p.lines) {
+          let good = 0, size = 0, sum = 0;
+          for (const w of l.words) {
+            const n = (w.text.match(/[\p{L}\p{N}]/gu) || []).length;
+            size += w.text.length;
+            sum += w.confidence * w.text.length;
+            if (n > 2 && n >= w.text.length * 0.7 && w.confidence > 70) good += n;
+          }
+          score += good;
+          all += size;
+          if (good ? sum / size > 40 : sum / size > 75) lines.push(l.text.trimEnd());
+        }
+        if (lines.length) out.push(lines.join('\n'));
+      }
+    }
+    return { text: out.join('\n\n'), score, sure: score > 80 && score > all * 0.6 };
   },
 
   async stop() {
@@ -37,7 +118,7 @@ const Ocr = {
     if (w) await w.terminate();
   },
 
-  tidy: (t) => (t || '').replace(/[ \t]+$/gm, '').replace(/\n{3,}/g, '\n\n').trim(),
+  tidy: (t) => (t || '').replace(/^[|¦]\s+/gm, '').replace(/[ \t]+$/gm, '').replace(/\n{3,}/g, '\n\n').trim(),
 
   message: (e) => (String(e && e.message) === 'OLD_WEBVIEW'
     ? 'Odczyt tekstu wymaga nowszego składnika „Android System WebView”. Zaktualizuj go w Sklepie Play i spróbuj ponownie.'
