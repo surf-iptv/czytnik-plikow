@@ -269,7 +269,7 @@ function showResults() {
       btn('save', 'Zapisz w telefonie', () => Made.save(), 'btn'),
       btn('share', 'Udostępnij', () => Made.share()),
       n === 1 ? btn('file', 'Otwórz', () => { if (!Made.busy && Bridge) Bridge.madeOpen(); }) : null,
-      h('button', { class: 'btn plain', text: 'Wybierz inny format', onclick: () => { pop(); Made.clear(); show(); } })),
+      h('button', { class: 'btn plain', 'data-made': true, text: 'Wybierz inny format', onclick: () => { pop(); Made.clear(); show(); } })),
     n > 1 ? h('p', { class: 'hint', text: 'Zapisane pliki znajdziesz w folderze Pobrane/Czytnik plików.' }) : '');
   main.scrollTop = 0;
 }

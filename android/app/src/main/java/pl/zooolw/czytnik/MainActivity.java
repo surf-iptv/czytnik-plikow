@@ -1496,8 +1496,13 @@ public class MainActivity extends Activity {
     }
 
     private void dropMade() {
-        for (Made m : made) deleteQuietly(m.file);
+        List<Made> old = new ArrayList<>(made);
         made.clear();
+        if (old.isEmpty()) return;
+        // w kolejce za ewentualnym zapisem – wyjście z ekranu wyników nie może usunąć kopiowanych właśnie plików
+        io.execute(() -> {
+            for (Made m : old) deleteQuietly(m.file);
+        });
     }
 
     /* ---------- dzielenie paczki na części do e-maila (parts.html) ---------- */
