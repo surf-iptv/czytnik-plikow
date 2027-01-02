@@ -53,6 +53,7 @@
     const rows = [];
     if (get('to')) rows.push(['Do', Mime.addressList(H.get('to'))]);
     if (get('cc')) rows.push(['DW', Mime.addressList(H.get('cc'))]);
+    if (get('bcc')) rows.push(['UDW', Mime.addressList(H.get('bcc'))]);
     if (get('reply-to')) rows.push(['Odpowiedz', Mime.addressList(H.get('reply-to'))]);
     if (get('date')) {
       const d = new Date(get('date'));
@@ -123,8 +124,13 @@
     UI.loading('Otwieranie wiadomości…');
     try {
       const buf = new Uint8Array(await UI.fetchFile());
-      msg = Mime.parse(buf);
-      info = Mime.analyse(msg);
+      if (FILE.type === 'msg') {
+        for (const s of ['lib/xlsx.full.min.js', 'rtf.js', 'msg.js']) await UI.script(s);
+        ({ msg, info } = await Msg.parse(buf));
+      } else {
+        msg = Mime.parse(buf);
+        info = Mime.analyse(msg);
+      }
       render();
       UI.printer = () => ({ margins: [15, 15, 15, 15] });
       UI.done();

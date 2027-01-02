@@ -104,7 +104,7 @@
     try {
       const data = await UI.fetchFile();
       UI.loading('Układam slajdy…');
-      P = isOdp ? await Odp.load(data, (f) => UI.progress(f)) : await Pptx.load(data, (f) => UI.progress(f));
+      P = isOdp ? await Odp.load(data, (f) => UI.progress(f)) : FILE.type === 'ppt' ? await Ppt.load(data, (f) => UI.progress(f)) : await Pptx.load(data, (f) => UI.progress(f));
       if (!P.slides.length) throw new Error('Prezentacja nie zawiera slajdów');
       P.slides.forEach((s, i) => {
         const w = h('div', { class: 'sw' + (s.hidden ? ' hid' : '') },
@@ -125,6 +125,7 @@
       UI.extraInfo = () => [['Slajdy', String(P.slides.length)], ['Rozmiar slajdu', `${Math.round(P.width)} × ${Math.round(P.height)} px`]];
     } catch (e) {
       console.error(e);
-      UI.fail('Nie udało się otworzyć prezentacji', String(e && e.message || e));
+      if (e.locked) UI.fail('Plik chroniony hasłem', 'Tej prezentacji nie da się otworzyć bez hasła.', { icon: 'lock' });
+      else UI.fail('Nie udało się otworzyć prezentacji', String(e && e.message || e));
     }
   })();

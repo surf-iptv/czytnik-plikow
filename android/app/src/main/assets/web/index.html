@@ -11,7 +11,7 @@
   #main { padding: 8px 16px 24px; }
   #main > * { max-width: 720px; margin-left: auto; margin-right: auto; }
   #openBtn, .two .btn { display: flex; width: 100%; min-height: 54px; justify-content: center; font-size: 16.5px; }
-  .two { display: flex; gap: 10px; margin-top: 10px; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
   .two .btn { flex: 1; min-width: 0; padding: 0 8px; font-size: 15.5px; }
   #openBtn svg, .two svg { width: 24px; height: 24px; }
   .folders { display: flex; gap: 8px; overflow-x: auto; margin-top: 10px; scrollbar-width: none; }
@@ -34,7 +34,7 @@
 <body>
 <div class="main" id="main">
   <button class="btn" id="openBtn"></button>
-  <div class="two"><button class="btn ghost" id="scanBtn"></button><button class="btn ghost" id="packBtn"></button></div>
+  <div class="two"><button class="btn ghost" id="scanBtn"></button><button class="btn ghost" id="textBtn"></button><button class="btn ghost" id="packBtn"></button><button class="btn ghost" id="convBtn"></button></div>
   <h2 class="sec">Foldery</h2>
   <div class="folders" id="folders" role="group" aria-label="Foldery"></div>
   <h2 class="sec">Ostatnio otwierane</h2>

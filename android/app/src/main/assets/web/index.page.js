@@ -23,6 +23,11 @@
   const scanBtn = document.getElementById('scanBtn');
   scanBtn.innerHTML = icon('scan') + 'Skanuj';
   scanBtn.onclick = () => (Bridge ? Bridge.scanStart() : UI.toast('Skanowanie działa w aplikacji'));
+  const textBtn = document.getElementById('textBtn');
+  textBtn.innerHTML = icon('text') + 'Tekst ze zdjęcia';
+  textBtn.onclick = () => (Bridge ? Bridge.scanText(false) : UI.toast('Odczyt tekstu działa w aplikacji'));
+  const convBtn = document.getElementById('convBtn');
+  convBtn.onclick = () => (picker.chosen.size ? picker.run('convert') : Bridge ? Bridge.convertFiles('', '[]') : UI.toast('Konwertowanie działa w aplikacji'));
   const packBtn = document.getElementById('packBtn');
   packBtn.onclick = () => (picker.chosen.size ? picker.run() : Bridge ? Bridge.packStart('') : UI.toast('Pakowanie działa w aplikacji'));
   /* ---------- foldery ---------- */
@@ -51,7 +56,11 @@
   const picker = new FilePicker(document.getElementById('list'), {
     all: () => visible,
     pack: (ids) => Bridge && Bridge.packFiles('', JSON.stringify(ids)),
-    changed: (n) => { packBtn.innerHTML = icon('zip') + (n ? `Spakuj (${n})` : 'Spakuj do ZIP'); },
+    convert: (ids) => Bridge && Bridge.convertFiles('', JSON.stringify(ids)),
+    changed: (n) => {
+      packBtn.innerHTML = icon('zip') + (n ? `Spakuj (${n})` : 'Spakuj do ZIP');
+      convBtn.innerHTML = icon('convert') + (n ? `Konwertuj (${n})` : 'Konwertuj');
+    },
   });
 
   function render() {
@@ -93,6 +102,7 @@
           { icon: 'share', label: 'Udostępnij', onClick: () => Bridge && Bridge.shareRecent(it.id) },
           { icon: 'check', label: 'Zaznacz', onClick: () => { picker.start(); picker.toggle(it.id); } },
           { icon: 'zip', label: 'Spakuj do ZIP…', onClick: () => Bridge && Bridge.packStart(it.id) },
+          ...(CONVERTIBLE.has(it.type) ? [{ icon: 'convert', label: 'Konwertuj…', onClick: () => Bridge && Bridge.convertFiles('', JSON.stringify([it.id])) }] : []),
           { icon: 'trash', label: 'Usuń z listy', onClick: () => { Bridge && Bridge.removeRecent(it.id); render(); } },
         ], { name: it.name, type: it.type, kind, meta }) })));
     }

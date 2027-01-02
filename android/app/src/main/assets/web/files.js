@@ -29,14 +29,15 @@ function when(ts) {
  * dotknięcie dodaje albo usuwa. Wiersze plików mają data-id; pasek zaznaczania zakrywa górny pasek.
  */
 class FilePicker {
-  /** all() – pliki widoczne przy obecnym filtrze, pack(ids) – spakowanie, changed(n) – zmiana liczby zaznaczonych */
-  constructor(list, { all, pack, changed = () => {} }) {
-    Object.assign(this, { list, all, pack, changed, on: false, chosen: new Set(), pop: null });
+  /** all() – pliki widoczne przy obecnym filtrze, pack(ids) i convert(ids) – co zrobić z zaznaczonymi, changed(n) – zmiana liczby zaznaczonych */
+  constructor(list, { all, pack, convert, changed = () => {} }) {
+    Object.assign(this, { list, all, pack, convert, changed, on: false, chosen: new Set(), pop: null });
     this.title = h('div', { class: 'title', role: 'status' });
     this.go = h('button', { class: 'btn', html: icon('zip') + 'Spakuj', 'aria-label': 'Spakuj zaznaczone do ZIP', onclick: () => this.run() });
     this.bar = h('div', { class: 'selbar', hidden: true },
       h('button', { class: 'ibtn', 'aria-label': 'Zakończ zaznaczanie', html: icon('close'), onclick: () => this.stop() }), this.title,
-      h('button', { class: 'ibtn', 'aria-label': 'Zaznacz wszystkie', html: icon('selectAll'), onclick: () => this.toggleAll() }), this.go);
+      h('button', { class: 'ibtn', 'aria-label': 'Zaznacz wszystkie', html: icon('selectAll'), onclick: () => this.toggleAll() }),
+      h('button', { class: 'ibtn', 'aria-label': 'Konwertuj zaznaczone', html: icon('convert'), onclick: () => this.run('convert') }), this.go);
     UI.barEl.append(this.bar);
 
     let timer = 0, x = 0, y = 0, anchor = null, before = null, swallow = false;
@@ -112,11 +113,11 @@ class FilePicker {
     this.paint();
   }
 
-  run() {
+  run(action = 'pack') {
     const ids = [...this.chosen];
     if (!ids.length) return;
     this.stop();
-    this.pack(ids);
+    this[action](ids);
   }
 
   /** Wołane też po każdym przerysowaniu listy. */

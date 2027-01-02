@@ -5,10 +5,13 @@ import android.content.pm.PackageManager;
 import android.provider.Settings;
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.annotation.TargetApi;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.ComponentName;
+import android.content.ContentResolver;
+import android.content.ContentValues;
 import android.content.Intent;
 import android.content.UriPermission;
 import android.content.res.Configuration;
@@ -20,6 +23,7 @@ import android.database.Cursor;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.Parcelable;
@@ -93,6 +97,8 @@ public class MainActivity extends Activity {
     private static final int REQ_CAMERA_LIVE = 6, REQ_CAMERA_APP = 7;
     private static final int REQ_PACK_ADD = 8, REQ_ZIP_SAVE = 9, REQ_UNZIP = 10;
     private static final int REQ_FOLDER_ADD = 11, REQ_ALL_FILES = 12, REQ_PARTS_SAVE = 13;
+    private static final int REQ_CONV_ADD = 14, REQ_MADE_SAVE = 15, REQ_MADE_FOLDER = 16;
+    private static final int MAX_CONV_FILES = 100;
     private static final int MAX_PACK_FILES = 500;
     private static final int MAX_SCAN_PAGES = 100;
     private FrameLayout contentRoot;
@@ -143,6 +149,11 @@ public class MainActivity extends Activity {
     /** Użytkownik przerwał pakowanie albo rozpakowywanie. */
     private volatile boolean zipCancelled;
     private String unzipCharset;
+    /** Pliki do przekonwertowania (strona convert.html); null, gdy nie konwertujemy. */
+    private volatile Conversion conv;
+    /** Gotowe pliki zapisane przez stronę (wynik konwersji, tekst ze zdjęcia) – czekają na zapis albo udostępnienie. */
+    private final List<Made> made = new CopyOnWriteArrayList<>();
+    private OutputStream madeOut;
     /** Części podzielonej paczki pokazane na stronie parts.html. */
     private volatile Parts parts;
     private Folders folders;
@@ -191,7 +202,7 @@ public class MainActivity extends Activity {
             scan = s0;
             scanPhoto = savedInstanceState.getString("scanPhoto");
             scanMime = savedInstanceState.getString("scanMime", scanMime);
-            showScan(false);
+            showScan(false, "");
         } else if (savedInstanceState != null && savedInstanceState.getParcelableArrayList("pack") != null) {
             startPack(savedInstanceState.<Uri>getParcelableArrayList("pack"));
         } else if (savedInstanceState != null && savedInstanceState.getString("folder") != null) {
@@ -346,6 +357,7 @@ public class MainActivity extends Activity {
     private void setInViewer(boolean viewer) {
         zipCancelled = true; // przejście do innej strony przerywa pakowanie i rozpakowywanie
         pack = null;
+        conv = null;
         onFolder = false;
         inViewer = viewer;
         overlayOpen = false;
@@ -370,6 +382,10 @@ public class MainActivity extends Activity {
         if (requestCode == REQ_PACK_ADD || requestCode == REQ_ZIP_SAVE || requestCode == REQ_UNZIP
                 || requestCode == REQ_PARTS_SAVE) {
             zipResult(requestCode, resultCode == RESULT_OK, data);
+            return;
+        }
+        if (requestCode == REQ_CONV_ADD || requestCode == REQ_MADE_SAVE || requestCode == REQ_MADE_FOLDER) {
+            if (resultCode == RESULT_OK && data != null) convertResult(requestCode, data);
             return;
         }
         if (requestCode == REQ_FOLDER_ADD || requestCode == REQ_ALL_FILES) {
@@ -646,12 +662,13 @@ public class MainActivity extends Activity {
             case "xml": page = "xml.html"; break;
             case "ath": page = "ath.html"; break;
             case "zip": page = "zip.html"; break;
-            case "eml": page = "eml.html"; break;
+            case "eml": case "msg": page = "eml.html"; break;
             case "md": case "html": page = "md.html"; break;
             case "epub": page = "epub.html"; break;
             case "rtf": page = "rtf.html"; break;
-            case "pptx": case "odp": page = "slides.html"; break;
+            case "pptx": case "odp": case "ppt": page = "slides.html"; break;
             case "image": page = "image.html"; break;
+            case "dxf": case "dwg": page = "dxf.html"; break;
             default:
                 page = "unsupported.html";
                 extra = "&reason=" + enc(o.type);
@@ -674,7 +691,10 @@ public class MainActivity extends Activity {
     /* Skanowanie dokumentów (scan.html)                                   */
     /* ------------------------------------------------------------------ */
 
-    private void startScan() {
+    /**
+     * text – od razu z odczytaniem tekstu; from – otwarty obraz jako pierwsza strona (Wstecz wraca do niego).
+     */
+    private void startScan(boolean text, Opened from) {
         try {
             endScan();
             scan = Scans.create(this);
@@ -682,16 +702,31 @@ public class MainActivity extends Activity {
             toast("Nie udało się rozpocząć skanowania – brak miejsca w pamięci");
             return;
         }
-        externalLaunch = false;
-        showScan(true);
+        if (from == null) {
+            externalLaunch = false;
+            parents.clear();
+            showScan(!text, text ? "&text=1" : "");
+            return;
+        }
+        parents.push(from);
+        showScan(false, "&text=2");
+        Scans s = scan;
+        io.execute(() -> {
+            try {
+                File shown = from.display != null ? from.display : from.local;
+                s.addPage(getContentResolver(), from.uri, shown != null && shown.isFile() ? shown : null, 0);
+            } catch (Exception | OutOfMemoryError e) {
+                toast("Nie udało się wczytać zdjęcia");
+            }
+            js("window.onScanReady && onScanReady()");
+        });
     }
 
-    private void showScan(boolean camera) {
+    private void showScan(boolean camera, String extra) {
         current = null;
-        parents.clear();
         setInViewer(true);
         web.getSettings().setMediaPlaybackRequiresUserGesture(false); // podgląd z aparatu rusza sam
-        web.loadUrl(BASE + "web/scan.html?name=" + enc("Skan") + (camera ? "&start=1" : ""));
+        web.loadUrl(BASE + "web/scan.html?name=" + enc("Skan") + (camera ? "&start=1" : "") + extra);
     }
 
     private void endScan() {
@@ -1254,6 +1289,215 @@ public class MainActivity extends Activity {
                 deleteQuietly(tmp);
             }
         });
+    }
+
+    /* ---------- konwertowanie (convert.html) i gotowe pliki ---------- */
+
+    private static final class Conversion {
+        final List<Opened> files = new CopyOnWriteArrayList<>();
+        volatile boolean ready;
+    }
+
+    private static final class Made {
+        final File file;
+        final String name;
+
+        Made(File file, String name) {
+            this.file = file;
+            this.name = name;
+        }
+
+        String mime() {
+            return FileTypes.mimeFor(name, null, null);
+        }
+    }
+
+    /** uris == null – plik otwarty w przeglądarce (Wstecz wraca do niego), w innym wypadku pliki z listy. */
+    private void startConvert(List<Uri> uris) {
+        Opened o = uris == null ? current : null;
+        if (uris == null && o == null) return;
+        if (o == null) {
+            externalLaunch = false;
+            parents.clear();
+        } else {
+            parents.push(o);
+        }
+        current = null;
+        setInViewer(true);
+        dropMade();
+        Conversion c = new Conversion();
+        conv = c;
+        if (o != null) c.files.add(o);
+        c.ready = uris == null || uris.isEmpty();
+        web.loadUrl(BASE + "web/convert.html?name=" + enc("Konwertowanie") + (uris != null && uris.isEmpty() ? "&start=1" : ""));
+        if (uris != null) addToConvert(uris);
+    }
+
+    private void addToConvert(List<Uri> uris) {
+        Conversion c = conv;
+        if (c == null || uris.isEmpty()) return;
+        c.ready = false;
+        js("window.onConvBusy && onConvBusy()");
+        io.execute(() -> {
+            int failed = 0;
+            for (Uri u : uris) {
+                if (!"content".equals(u.getScheme())) continue;
+                if (c.files.size() >= MAX_CONV_FILES) {
+                    toast("Naraz można przekonwertować najwyżej " + MAX_CONV_FILES + " plików");
+                    break;
+                }
+                Opened o = new Opened();
+                o.uri = u;
+                try (InputStream in = getContentResolver().openInputStream(u)) {
+                    if (in == null) throw new IOException("Brak danych");
+                    queryMeta(o);
+                    o.type = FileTypes.detect(in, o.name, getContentResolver().getType(u));
+                } catch (IOException | RuntimeException e) {
+                    failed++;
+                    continue;
+                }
+                o.mime = FileTypes.mimeFor(o.name, o.type, null);
+                c.files.add(o);
+            }
+            c.ready = true;
+            if (failed > 0) toast("Nie udało się odczytać plików: " + failed);
+            js("window.onConvChanged && onConvChanged()");
+        });
+    }
+
+    private void pickToConvert() {
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType("*/*");
+        i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+        startScanActivity(i, REQ_CONV_ADD);
+    }
+
+    private void convertResult(int request, Intent data) {
+        if (request == REQ_CONV_ADD) {
+            addToConvert(urisOf(data));
+            return;
+        }
+        Uri u = data.getData();
+        if (u == null) return;
+        List<Made> files = new ArrayList<>(made);
+        if (files.isEmpty()) { // system zamknął w międzyczasie aplikację
+            toast("Plik nie jest już dostępny – przygotuj go jeszcze raz");
+            return;
+        }
+        saveMade(files, out -> {
+            if (request == REQ_MADE_SAVE) {
+                out.add(u);
+                Scans.write(getContentResolver(), files.get(0).file, u);
+                return "Zapisano w telefonie";
+            }
+            Uri dir = DocumentsContract.buildDocumentUriUsingTree(u, DocumentsContract.getTreeDocumentId(u));
+            for (Made m : files) {
+                Uri d = DocumentsContract.createDocument(getContentResolver(), dir, m.mime(), m.name);
+                if (d == null) throw new IOException("Brak dostępu");
+                out.add(d);
+                Scans.write(getContentResolver(), m.file, d);
+            }
+            return "Zapisano pliki: " + files.size();
+        });
+    }
+
+    private interface MadeWriter {
+        /** Zapisuje pliki, dopisując do out utworzone miejsca; zwraca komunikat dla użytkownika. */
+        String write(List<Uri> out) throws IOException;
+    }
+
+    private void saveMade(List<Made> files, MadeWriter writer) {
+        js("window.onMadeBusy && onMadeBusy(true)");
+        io.execute(() -> {
+            List<Uri> out = new ArrayList<>();
+            String done = null;
+            try {
+                done = writer.write(out);
+                toast(done);
+            } catch (IOException | RuntimeException e) {
+                for (Uri u : out) {
+                    if (DocumentsContract.isDocumentUri(this, u)) deleteDocument(u);
+                    else getContentResolver().delete(u, null, null);
+                }
+                toast("Nie udało się zapisać. Sprawdź wolne miejsce albo wybierz inne miejsce zapisu.");
+            }
+            js("window.onMadeBusy && onMadeBusy(false, " + (done != null) + ")");
+        });
+    }
+
+    /** Jeden plik trafia tam, gdzie wskaże użytkownik; kilka – do wspólnego folderu w Pobranych (Android 8–9: wskazanego). */
+    private void askSaveMade() {
+        List<Made> files = new ArrayList<>(made);
+        if (files.isEmpty()) return;
+        if (files.size() == 1) {
+            Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+            i.addCategory(Intent.CATEGORY_OPENABLE);
+            i.setType(files.get(0).mime());
+            i.putExtra(Intent.EXTRA_TITLE, files.get(0).name);
+            startScanActivity(i, REQ_MADE_SAVE);
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            saveMade(files, out -> {
+                toDownloads(files, out);
+                return "Zapisano pliki: " + files.size() + ". Są w folderze Pobrane/Czytnik plików.";
+            });
+        } else {
+            startScanActivity(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), REQ_MADE_FOLDER);
+        }
+    }
+
+    @TargetApi(Build.VERSION_CODES.Q)
+    private void toDownloads(List<Made> files, List<Uri> out) throws IOException {
+        ContentResolver cr = getContentResolver();
+        for (Made m : files) {
+            ContentValues v = new ContentValues();
+            v.put(MediaStore.MediaColumns.DISPLAY_NAME, m.name);
+            v.put(MediaStore.MediaColumns.MIME_TYPE, m.mime());
+            v.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/Czytnik plików");
+            v.put(MediaStore.MediaColumns.IS_PENDING, 1);
+            Uri u = cr.insert(MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), v);
+            if (u == null) throw new IOException("Brak dostępu");
+            out.add(u);
+            Scans.write(cr, m.file, u);
+        }
+        ContentValues ready = new ContentValues();
+        ready.put(MediaStore.MediaColumns.IS_PENDING, 0);
+        for (Uri u : out) cr.update(u, ready, null, null);
+    }
+
+    private void shareMade() {
+        List<Made> files = new ArrayList<>(made);
+        if (files.isEmpty()) return;
+        if (files.size() == 1) {
+            Made m = files.get(0);
+            shareUri(FilesProvider.uriFor(this, m.file, m.name), m.name, m.mime());
+            return;
+        }
+        ArrayList<Uri> uris = new ArrayList<>();
+        ClipData clip = null;
+        String mime = files.get(0).mime();
+        for (Made m : files) {
+            Uri u = FilesProvider.uriFor(this, m.file, m.name);
+            uris.add(u);
+            if (clip == null) clip = ClipData.newRawUri(m.name, u);
+            else clip.addItem(new ClipData.Item(u));
+            if (!mime.equals(m.mime())) mime = "*/*";
+        }
+        Intent s = new Intent(Intent.ACTION_SEND_MULTIPLE);
+        s.setType(mime);
+        s.putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris);
+        s.setClipData(clip);
+        s.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        try {
+            startActivity(Intent.createChooser(s, "Udostępnij pliki: " + files.size()));
+        } catch (Exception e) {
+            toast("Nie udało się udostępnić plików");
+        }
+    }
+
+    private void dropMade() {
+        for (Made m : made) deleteQuietly(m.file);
+        made.clear();
     }
 
     /* ---------- dzielenie paczki na części do e-maila (parts.html) ---------- */
@@ -1881,6 +2125,113 @@ public class MainActivity extends Activity {
 
         /* ---------- paczki ZIP ---------- */
 
+        /** Konwertuje otwarty plik. */
+        @JavascriptInterface
+        public void convertOpen() {
+            main.post(() -> startConvert(null));
+        }
+
+        /** Konwertuje pliki zaznaczone na liście (jak packFiles); puste ids – najpierw wybór plików. */
+        @JavascriptInterface
+        public void convertFiles(String root, String ids) {
+            main.post(() -> {
+                List<Uri> uris = chosen(root, ids);
+                if (uris != null) startConvert(uris);
+            });
+        }
+
+        @JavascriptInterface
+        public void convertAdd() {
+            main.post(MainActivity.this::pickToConvert);
+        }
+
+        @JavascriptInterface
+        public void convertRemove(int i) {
+            Conversion c = conv;
+            if (c != null && i >= 0 && i < c.files.size()) c.files.remove(i);
+        }
+
+        /** Pliki do konwersji; pusty napis, gdy lista jeszcze powstaje. Treść jest pod adresem /conv/numer. */
+        @JavascriptInterface
+        public String convertList() {
+            Conversion c = conv;
+            if (c == null || !c.ready) return "";
+            JSONArray a = new JSONArray();
+            try {
+                for (Opened o : c.files) a.put(new JSONObject().put("name", o.name).put("size", Math.max(0, o.size)).put("type", o.type));
+            } catch (JSONException ignored) {
+            }
+            return a.toString();
+        }
+
+        @JavascriptInterface
+        public void madeClear() {
+            closeMade();
+            dropMade();
+        }
+
+        /** Gotowy plik przekazywany w kawałkach base64; false = nie udało się. */
+        @JavascriptInterface
+        public boolean madeBegin(String name) {
+            closeMade();
+            File f = new File(childDir, Recents.newId() + ".bin");
+            try {
+                madeOut = new BufferedOutputStream(new FileOutputStream(f));
+            } catch (IOException e) {
+                return false;
+            }
+            made.add(new Made(f, Zips.fileName(name, "plik")));
+            return true;
+        }
+
+        @JavascriptInterface
+        public boolean madeChunk(String b64) {
+            if (madeOut == null) return false;
+            try {
+                madeOut.write(Base64.decode(b64, Base64.DEFAULT));
+                return true;
+            } catch (Exception e) {
+                closeMade();
+                return false;
+            }
+        }
+
+        @JavascriptInterface
+        public boolean madeEnd() {
+            return madeOut != null && closeMade();
+        }
+
+        private boolean closeMade() {
+            OutputStream o = madeOut;
+            madeOut = null;
+            if (o == null) return true;
+            try {
+                o.close();
+                return true;
+            } catch (IOException e) {
+                return false;
+            }
+        }
+
+        @JavascriptInterface
+        public void madeSave() {
+            main.post(MainActivity.this::askSaveMade);
+        }
+
+        @JavascriptInterface
+        public void madeShare() {
+            main.post(MainActivity.this::shareMade);
+        }
+
+        /** Pokazuje gotowy plik w czytniku. */
+        @JavascriptInterface
+        public void madeOpen() {
+            if (made.isEmpty()) return;
+            Made m = made.get(0);
+            made.clear(); // plik należy teraz do otwartej przeglądarki
+            openChild(m.file, m.name, "Plik utworzony w aplikacji");
+        }
+
         /** Nowa paczka; recentId – plik z listy ostatnich, od którego zaczynamy, albo pusty napis. */
         @JavascriptInterface
         public void packStart(String recentId) {
@@ -1903,23 +2254,29 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void packFiles(String root, String ids) {
             main.post(() -> {
-                List<Uri> uris = new ArrayList<>();
-                int missing = 0;
-                try {
-                    JSONArray a = new JSONArray(ids);
-                    for (int i = 0; i < a.length(); i++) {
-                        Uri u = root.isEmpty() ? recentUri(recents.get(a.getString(i))) : outside(folders.fileUri(root, a.getString(i)));
-                        if (u == null) missing++;
-                        else uris.add(u);
-                    }
-                } catch (JSONException e) {
-                    return;
-                }
-                if (missing > 0) toast(uris.isEmpty() ? "Zaznaczone pliki nie są już dostępne" : "Pominięto niedostępne pliki: " + missing);
-                if (uris.isEmpty()) return;
+                List<Uri> uris = chosen(root, ids);
+                if (uris == null || uris.isEmpty()) return;
                 externalLaunch = false;
                 startPack(uris);
             });
+        }
+
+        /** Adresy zaznaczonych plików; null, gdy żaden nie jest już dostępny. */
+        private List<Uri> chosen(String root, String ids) {
+            List<Uri> uris = new ArrayList<>();
+            int missing = 0;
+            try {
+                JSONArray a = new JSONArray(ids);
+                for (int i = 0; i < a.length(); i++) {
+                    Uri u = root.isEmpty() ? recentUri(recents.get(a.getString(i))) : outside(folders.fileUri(root, a.getString(i)));
+                    if (u == null) missing++;
+                    else uris.add(u);
+                }
+            } catch (JSONException e) {
+                return null;
+            }
+            if (missing > 0) toast(uris.isEmpty() ? "Zaznaczone pliki nie są już dostępne" : "Pominięto niedostępne pliki: " + missing);
+            return missing > 0 && uris.isEmpty() ? null : uris;
         }
 
         @JavascriptInterface
@@ -2016,7 +2373,13 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void scanStart() {
-            main.post(MainActivity.this::startScan);
+            main.post(() -> startScan(false, null));
+        }
+
+        /** Tekst ze zdjęcia: open – z otwartego obrazu, w innym wypadku z nowych zdjęć. */
+        @JavascriptInterface
+        public void scanText(boolean open) {
+            main.post(() -> startScan(true, open ? current : null));
         }
 
         @JavascriptInterface
@@ -2082,7 +2445,14 @@ public class MainActivity extends Activity {
         /** Kasuje zdjęcia i wraca na ekran główny. */
         @JavascriptInterface
         public void scanClose() {
-            main.post(MainActivity.this::loadHome);
+            main.post(() -> {
+                if (parents.isEmpty()) {
+                    loadHome();
+                } else { // tekst czytany z otwartego obrazu – wracamy do niego
+                    endScan();
+                    navigateBack();
+                }
+            });
         }
 
         @JavascriptInterface
@@ -2356,6 +2726,7 @@ public class MainActivity extends Activity {
             String path = u.getPath() == null ? "" : u.getPath();
             if (path.startsWith("/web/")) return asset(path.substring(1));
             if (path.startsWith("/scan/")) return scanPage(path.substring(6));
+            if (path.startsWith("/conv/")) return convertSource(path.substring(6));
             if (path.startsWith("/file/")) return file(path.substring(6));
             return error(404, "Not Found");
         }
@@ -2378,6 +2749,22 @@ public class MainActivity extends Activity {
         int slash = token.indexOf('/');
         if (slash >= 0) token = token.substring(0, slash);
         if (o == null || !token.equals(o.token)) return error(404, "Not Found");
+        return content(o);
+    }
+
+    private WebResourceResponse convertSource(String number) {
+        Conversion c = conv;
+        Opened o = null;
+        try {
+            if (c != null) o = c.files.get(Integer.parseInt(number));
+        } catch (RuntimeException ignored) {
+        }
+        if (o == null) return error(404, "Not Found");
+        if (o.display == null) prepareDisplay(o);
+        return "heic".equals(o.viewType) ? error(415, "Unsupported") : content(o);
+    }
+
+    private WebResourceResponse content(Opened o) {
         try {
             InputStream in = o.display != null && o.display.isFile() ? new FileInputStream(o.display)
                     : o.local != null && o.local.isFile() ? new FileInputStream(o.local)

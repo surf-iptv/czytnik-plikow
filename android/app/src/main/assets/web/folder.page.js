@@ -37,6 +37,7 @@ showTitle();
 const picker = new FilePicker(listEl, {
   all: () => visible,
   pack: (ids) => { keep(); Bridge.packFiles(place.root, JSON.stringify(ids)); },
+  convert: (ids) => { keep(); Bridge.convertFiles(place.root, JSON.stringify(ids)); },
 });
 
 chips.append(...FILTERS.map(([text], i) => h('button', { text, onclick: () => { place.filter = i; restart(); render(); } })));
@@ -129,6 +130,7 @@ function fileRow(it, meta) {
       { icon: 'share', label: 'Udostępnij', onClick: () => act('share') },
       { icon: 'check', label: 'Zaznacz', onClick: () => { picker.start(); picker.toggle(it.id); } },
       { icon: 'zip', label: 'Spakuj do ZIP…', onClick: () => act('pack') },
+      ...(CONVERTIBLE.has(it.type) ? [{ icon: 'convert', label: 'Konwertuj…', onClick: () => { keep(); Bridge.convertFiles(place.root, JSON.stringify([it.id])); } }] : []),
     ], { name: it.name, type: it.type, meta }) }));
 }
 

@@ -66,24 +66,6 @@ const hasValue = (c) => c && ((c.v !== undefined && c.v !== null && c.v !== '') 
 const colName = (c) => XLSX.utils.encode_col(c);
 
 /* ---------- wczytanie skoroszytu ---------- */
-function detectSep(text) {
-  const lines = text.split(/\r?\n/).filter((l) => l.trim()).slice(0, 30);
-  let best = ',', bestScore = -1;
-  for (const sep of [';', ',', '\t', '|']) {
-    const counts = lines.map((l) => {
-      let n = 0, q = false;
-      for (const ch of l) { if (ch === '"') q = !q; else if (ch === sep && !q) n++; }
-      return n;
-    });
-    const freq = {};
-    for (const n of counts) if (n > 0) freq[n] = (freq[n] || 0) + 1;
-    const top = Object.entries(freq).sort((a, b) => b[1] - a[1])[0];
-    const score = top ? top[1] * 100 + Number(top[0]) : 0;
-    if (score > bestScore) { bestScore = score; best = sep; }
-  }
-  return best;
-}
-
 function loadCsv() {
   const { text, enc } = decodeText(raw, csvEnc);
   csvEnc = enc;

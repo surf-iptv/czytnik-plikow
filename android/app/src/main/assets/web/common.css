@@ -265,3 +265,17 @@ mark.hit.cur { background: #ff9f1a; }
   .pr-page + .pr-page { break-before: page; }
   .pr-page img { display: block; margin: 0 auto; max-width: 100%; max-height: 99vh; }
 }
+
+/* odczytany tekst do poprawienia (ocr.js) */
+.textpage { position: fixed; inset: 0; z-index: 60; background: var(--bg); display: flex; flex-direction: column; }
+.textpage .bar { position: relative; flex: none; }
+.textpage textarea.text {
+  flex: 1; min-height: 0; margin: 12px 14px 0; padding: 14px; resize: none;
+  border: 1px solid var(--border); border-radius: 16px; background: var(--card); color: var(--text); font: inherit; font-size: 16px; line-height: 1.5;
+}
+.textpage .low { flex: none; padding: 12px 14px 14px; }
+.textpage .fname { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 15px; }
+.textpage .fname input { flex: 1; min-width: 0; height: 46px; padding: 0 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--card); color: var(--text); font: inherit; font-size: 16px; }
+.row3 { display: flex; gap: 8px; margin-top: 12px; }
+.row3 .btn { flex: 1; justify-content: center; padding: 13px 6px; }
+.btn:disabled { opacity: .45; }

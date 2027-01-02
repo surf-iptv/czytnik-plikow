@@ -11,7 +11,10 @@ const FORMATS = {
   pdf: { label: 'PDF', mime: 'application/pdf', hint: 'Wszystkie strony w jednym pliku.' },
   jpg: { label: 'JPG', mime: 'image/jpeg', hint: 'Każda strona to osobny obraz, mały plik.' },
   png: { label: 'PNG', mime: 'image/png', hint: 'Każda strona to osobny obraz bez strat jakości, większy plik.' },
+  txt: { label: 'TXT', hint: 'Sam tekst odczytany z kartki. Najpierw go pokażę, żeby można było poprawić błędy.' },
 };
+/** 1 – ekran „Tekst ze zdjęcia”, 2 – tekst z otwartego obrazu (czytany od razu), 0 – zwykły skan. */
+const textMode = Number(Q.get('text')) || 0;
 const main = document.getElementById('main');
 const dock = document.getElementById('dock');
 
@@ -141,7 +144,8 @@ async function show() {
   const run = ++drawing;
   if (!pages.length) {
     main.replaceChildren(h('div', { class: 'empty' }, h('div', { html: icon('scan') }),
-      h('div', { text: 'Połóż kartkę na ciemniejszym tle i zrób zdjęcie z góry. Brzegi kartki znajdą się same.' }),
+      h('div', { text: textMode ? 'Zrób zdjęcie kartki albo wybierz je z telefonu. Odczytam z niego tekst, który poprawisz i zapiszesz jako plik TXT.'
+        : 'Połóż kartkę na ciemniejszym tle i zrób zdjęcie z góry. Brzegi kartki znajdą się same.' }),
       h('button', { class: 'btn', html: icon('camera') + 'Zrób zdjęcie', onclick: openCamera }),
       h('button', { class: 'btn ghost', html: icon('image') + 'Dodaj zdjęcia', onclick: () => Bridge.scanGallery() })));
     return;
@@ -390,7 +394,57 @@ function defaultName() {
   return `Skan ${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())} ${z(d.getHours())}.${z(d.getMinutes())}`;
 }
 
+/** Ciemne tło i jasne litery (np. zrzut ekranu w trybie nocnym) – wtedy większość obrazu jest ciemna, a średnia wyższa od mediany. */
+function lightOnDark(c) {
+  const t = document.createElement('canvas');
+  t.width = t.height = 200;
+  const g = t.getContext('2d', { willReadFrequently: true });
+  g.drawImage(c, 0, 0, 200, 200);
+  const d = g.getImageData(0, 0, 200, 200).data, v = [];
+  for (let i = 0; i < d.length; i += 4) v.push(d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11);
+  const mean = v.reduce((a, b) => a + b, 0) / v.length;
+  v.sort((a, b) => a - b);
+  return v[v.length >> 1] < 110 && mean > v[v.length >> 1] + 2;
+}
+
+/** Strona przygotowana do odczytu: zawsze oczyszczona, niezależnie od trybu wybranego do zapisu. */
+async function forReading(p) {
+  const dark = lightOnDark(await render({ ...p, mode: 'photo' }, 600));
+  if (!dark) return render({ ...p, mode: 'doc' }, MAX_OUT);
+  const c = await render({ ...p, mode: 'photo' }, MAX_OUT), g = c.getContext('2d');
+  g.globalCompositeOperation = 'difference';
+  g.fillStyle = '#fff';
+  g.fillRect(0, 0, c.width, c.height);
+  return c;
+}
+
+async function readText(name) {
+  if (busy || !pages.length) return;
+  const n = pages.length, out = [];
+  UI.loading(n > 1 ? `Czytam tekst – strona 1 z ${n}…` : 'Czytam tekst…');
+  try {
+    for (let i = 0; i < n; i++) {
+      if (i) UI.loading(`Czytam tekst – strona ${i + 1} z ${n}…`);
+      const c = await forReading(pages[i]);
+      out.push(await Ocr.read(c, (f) => UI.progress((i + f) / n)));
+      c.width = c.height = 0;
+    }
+  } catch (e) {
+    console.error(e);
+    UI.done();
+    UI.dialog({ title: 'Tekst ze zdjęcia', body: Ocr.message(e) });
+    return;
+  } finally {
+    await Ocr.stop(); // model zajmuje dużo pamięci
+  }
+  UI.done();
+  const text = out.filter(Boolean).join('\n\n');
+  if (!text) UI.dialog({ title: 'Nie znalazłem tekstu', body: 'Sprawdź, czy strona nie jest obrócona i czy kadr obejmuje cały tekst. Najlepiej wychodzi wyraźny druk, pismo ręczne gorzej.' });
+  else showText(text, name);
+}
+
 function askSave() {
+  if (textMode) { readText(defaultName().replace('Skan', 'Tekst')); return; }
   let format = UI.store.get('scanFormat', 'pdf');
   if (!FORMATS[format]) format = 'pdf';
   const input = h('input', { type: 'text', value: defaultName(), maxlength: 100, autocomplete: 'off', enterkeyhint: 'done', 'aria-label': 'Nazwa pliku' });
@@ -398,16 +452,16 @@ function askSave() {
   const seg = h('div', { class: 'seg' }, Object.entries(FORMATS).map(([k, f]) => h('button', { text: f.label, 'data-k': k, onclick: () => { format = k; mark(); } })));
   const mark = () => {
     for (const b of seg.children) { b.classList.toggle('on', b.dataset.k === format); b.setAttribute('aria-pressed', String(b.dataset.k === format)); }
-    hint.textContent = pages.length > 1 || format === 'pdf' ? FORMATS[format].hint : FORMATS[format].hint.replace('Każda strona to osobny obraz', 'Obraz').replace('Obraz, mały', 'Mały');
+    hint.textContent = pages.length > 1 || format === 'pdf' || format === 'txt' ? FORMATS[format].hint : FORMATS[format].hint.replace('Każda strona to osobny obraz', 'Obraz').replace('Obraz, mały', 'Mały');
   };
   mark();
   UI.dialog({
     title: 'Zapisz skan', body: h('div', { class: 'save' }, seg, input, hint),
     buttons: [{ label: 'Anuluj' }, { label: 'Zapisz', primary: true, action: () => {
-      const name = input.value.trim().replace(/\.(pdf|jpe?g|png)$/i, '').trim();
+      const name = input.value.trim().replace(/\.(pdf|jpe?g|png|txt)$/i, '').trim();
       if (!name.replace(/[.\s]/g, '')) { UI.toast('Wpisz nazwę pliku'); return false; }
       UI.store.set('scanFormat', format);
-      setTimeout(() => save(format, name));
+      setTimeout(() => (format === 'txt' ? readText(name) : save(format, name)));
       return true;
     } }],
   });
@@ -466,8 +520,8 @@ async function save(format, name) {
 
 function discard() {
   UI.dialog({
-    title: 'Odrzucić skan?', body: 'Niezapisane strony zostaną usunięte.',
-    buttons: [{ label: 'Zostań' }, { label: 'Odrzuć', primary: true, action: close }],
+    title: textMode ? 'Zakończyć?' : 'Odrzucić skan?', body: textMode ? 'Dodane tu zdjęcia znikną z aplikacji. Pliki w telefonie zostaną.' : 'Niezapisane strony zostaną usunięte.',
+    buttons: [{ label: 'Zostań' }, { label: textMode ? 'Zakończ' : 'Odrzuć', primary: true, action: close }],
   });
 }
 function close() { UI.store.set('scan', []); Bridge.scanClose(); }
@@ -485,7 +539,10 @@ window.onScanSaved = (count, gallery) => {
 };
 window.onBackExtra = () => {
   if (busy) { UI.toast('Poczekaj, aż skan będzie gotowy'); return true; }
-  if (!pages.length) return false;
+  if (!pages.length || textMode === 2) { // zdjęcie zostaje otwarte pod spodem
+    if (textMode) { close(); return true; }
+    return false;
+  }
   discard();
   return true;
 };
@@ -494,11 +551,21 @@ UI.goBack = () => { if (!window.handleBack()) Bridge.back(); };
 dock.append(
   toolButton('camera', 'Strona', openCamera),
   toolButton('image', 'Zdjęcia', () => Bridge.scanGallery()),
-  toolButton('save', 'Zapisz', askSave));
+  textMode ? toolButton('text', 'Odczytaj', askSave) : toolButton('save', 'Zapisz', askSave));
 
 const known = listNames();
 pages = UI.store.get('scan', []).filter((p) => p && known.includes(p.name) && Array.isArray(p.quad));
-sync(false);
+if (textMode === 2) UI.loading('Wczytuję zdjęcie…');
+else sync(false);
+/** Otwarty obraz jest już pierwszą stroną – czytamy go od razu. */
+let started = false;
+window.onScanReady = async () => {
+  if (started) return;
+  started = true;
+  await sync(false);
+  if (textMode === 2) readText(defaultName().replace('Skan', 'Tekst'));
+};
+if (textMode === 2 && known.length) onScanReady();
 if (Q.get('start') != null && !known.length) {
   history.replaceState(null, '', location.pathname + '?name=' + encodeURIComponent(FILE.name)); // odświeżenie nie włącza aparatu
   openCamera();

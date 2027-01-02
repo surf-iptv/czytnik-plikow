@@ -53,6 +53,8 @@ const ICONS = {
   crop: 'M17 15h2V7c0-1.1-.9-2-2-2H9v2h8v8zM7 17V1H5v4H1v2h4v10c0 1.1.9 2 2 2h10v4h2v-4h4v-2H7z',
   check: 'M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z',
   save: 'M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z',
+  copy: 'M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z',
+  convert: 'M6.99 11 3 15l3.99 4v-3H14v-2H6.99v-3zM21 9l-3.99-4v3H10v2h7.01v3L21 9z',
   left: 'M15.41 7.41 14 6l-6 6 6 6 1.41-1.41L10.83 12z',
   right: 'M8.59 16.59 10 18l6-6-6-6-1.41 1.41L13.17 12z',
   shield: 'M12 1 3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm7 10c0 4.52-2.98 8.69-7 9.93-4.02-1.24-7-5.41-7-9.93V6.3l7-3.11 7 3.11V11z',
@@ -101,6 +103,9 @@ function foldText(s) {
   return out;
 }
 
+/** Rodzaje plików, które umie zamienić convert.html. */
+const CONVERTIBLE = new Set(['image', 'heic', 'pdf', 'sheet', 'csv', 'ath']);
+
 const UI = {
   overlays: [],
   barEl: null,
@@ -146,12 +151,19 @@ const UI = {
     const items = [...own];
     if (FILE.src) {
       if (items.length) items.push('-');
+      if (CONVERTIBLE.has(FILE.type)) items.push({ icon: 'convert', label: 'Konwertuj…', onClick: () => (Bridge ? Bridge.convertOpen() : UI.toast('Konwertowanie działa w aplikacji')) });
       if (UI.printer) items.push({ icon: 'print', label: 'Drukuj…', onClick: () => UI.print() });
       items.push({ icon: 'share', label: 'Udostępnij', onClick: () => UI.share() });
+      if (FILE.type !== 'zip') items.push({ icon: 'save', label: 'Zapisz w telefonie…', onClick: () => Bridge && Bridge.zipSave() });
       items.push({ icon: 'openWith', label: 'Otwórz w innej aplikacji', onClick: () => UI.openWith() });
       items.push({ icon: 'info', label: 'Informacje o pliku', onClick: () => UI.fileInfo() });
     }
     return items;
+  },
+
+  /** Doczytuje skrypt potrzebny tylko niektórym plikom (duże biblioteki). */
+  script(src) {
+    return new Promise((resolve, reject) => document.head.append(h('script', { src, onload: resolve, onerror: () => reject(new Error('Nie udało się wczytać ' + src)) })));
   },
 
   setSub(text, onTap) {

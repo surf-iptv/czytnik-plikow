@@ -15,20 +15,20 @@ pliki nie są nigdzie wysyłane.
 | **OpenDocument tekst (ODT)** | jak DOCX – własny konwerter: style, listy, tabele, obrazy, przypisy, podział na strony |
 | **Excel (XLSX, XLSM, XLSB, XLS), ODS** | siatka z literami kolumn i numerami wierszy, zakładki arkuszy, scalone komórki, podgląd formuły po stuknięciu w komórkę, polski zapis liczb i dat |
 | **CSV** | jak arkusz; samo rozpoznaje kodowanie (UTF-8 / Windows-1250) i separator (`;` `,` tab) |
-| **PowerPoint (PPTX), ODP** | slajdy z motywem, układami, obrazami i tabelami, notatki prelegenta, pokaz slajdów na pełnym ekranie |
+| **PowerPoint (PPTX, PPT, PPS), ODP** | slajdy z motywem, układami, obrazami i tabelami, notatki prelegenta, pokaz slajdów na pełnym ekranie |
 | **XML** | widok dokumentu: pola po polsku, powtarzające się rekordy jako tabele, zwijane sekcje, pliki base64 do otwarcia, dane podpisów XAdES; obok drzewo i kolorowany tekst |
 | **E-faktury KSeF** | FA(2)/FA(3) pokazana jak faktura (pozycje, VAT, do zapłaty, numer konta z „Kopiuj”) |
 | **E-sprawozdania finansowe** | jednostki inne: bilans, RZiS, zmiany w kapitale, przepływy z nazwami pozycji z ustawy o rachunkowości, najważniejsze liczby, informacja dodatkowa (PDF do otwarcia), podpisy |
 | **Kosztorysy ATH** (Norma, SEKO Prix) | działy i pozycje z podstawą, opisem i ilością; krotność, po rozwinięciu obliczenie ilości z sumami częściowymi oraz robocizna, materiały i sprzęt; osobno zestawienie RMS. Ceny tylko takie, jakie są w pliku – narzutów czytnik nie przelicza |
 | **ZIP** | lista plików z folderami; każdy plik z archiwum otwiera się w czytniku; udostępnienie i zapis paczki, rozpakowanie całości do wybranego folderu |
-| **E-maile (EML, MHT)** | nadawca, odbiorcy, treść (bez skryptów i śledzących obrazków), załączniki otwierane w czytniku |
+| **E-maile (EML, MSG z Outlooka, MHT)** | nadawca, odbiorcy, treść (bez skryptów i śledzących obrazków), załączniki otwierane w czytniku |
 | **EPUB** | e-booki: rozdziały, spis treści, zapamiętane miejsce czytania, tryb nocny |
 | **Markdown, HTML** | sformatowany tekst, strony bez skryptów |
-| **Rysunki DXF** | rysunki z AutoCADa: warstwy z kolorami, bloki, wymiary, teksty; przesuwanie i powiększanie palcami |
+| **Rysunki DWG, DXF** | rysunki z AutoCADa: warstwy z kolorami, bloki, wymiary, teksty; przesuwanie i powiększanie palcami. Bez kreskowań (HATCH) i odnośników (LEADER) |
 | **Tekst** (TXT, JSON, LOG…) | zawijanie wierszy, czcionka stała, zmiana kodowania, formatowanie JSON |
 | **Obrazy** (JPG, PNG, GIF, WEBP, HEIC) | dopasowanie do ekranu, powiększanie; HEIC na Androidzie 9+ |
 
-Nieobsługiwane (z jasnym komunikatem i przyciskiem „Otwórz w innej aplikacji”): stary `.doc` i `.ppt`, DWG, `.msg` z Outlooka, RAR/7z, pliki Office zaszyfrowane hasłem.
+Nieobsługiwane (z jasnym komunikatem i przyciskiem „Otwórz w innej aplikacji”): stary `.doc`, RAR/7z, pliki Office zaszyfrowane hasłem.
 
 ## Jak się z niej korzysta
 
@@ -38,6 +38,12 @@ Nieobsługiwane (z jasnym komunikatem i przyciskiem „Otwórz w innej aplikacji
   kolejne strony pod rząd. Czytnik prostuje kartkę i usuwa cienie (tryby: dokument, czarno-biały, oryginał), brzegi można poprawić
   palcem. Zdjęcia można też dodać z galerii albo zrobić aplikacją Aparat. Zmiana kolejności, obrót, zapis do PDF, JPG albo PNG.
   Wszystko dzieje się w telefonie. O zgodę na aparat aplikacja pyta przy pierwszym skanie; bez niej działa dodawanie zdjęć z telefonu.
+- **Tekst ze zdjęcia** – zdjęcie kartki (albo otwarty obraz i przycisk „Odczytaj tekst”, albo skan zapisywany jako TXT) zamienia na tekst
+  w telefonie, bez internetu. Kartka jest najpierw prostowana i oczyszczana z cieni. Tekst można poprawić, skopiować, wysłać albo zapisać do TXT.
+  Działa dla druku po polsku; pismo odręczne i tabele wychodzą słabiej. Wymaga Android System WebView 91 lub nowszego.
+- **Konwertuj** – zdjęcia (JPG, PNG, WEBP, HEIC, BMP, SVG…) na jeden PDF albo na JPG/PNG, strony PDF na JPG/PNG (200 dpi), arkusze na CSV, XLSX
+  albo ODS, CSV na XLSX albo ODS, kosztorys ATH na arkusz. Wejście z ekranu głównego, z menu ⋮ otwartego pliku albo po zaznaczeniu kilku plików.
+  Arkusze zachowują wartości i formuły, a tracą kolory i czcionki. Gotowe pliki można zapisać, udostępnić albo otworzyć.
 - **Foldery** – „Pobrane” i foldery dodane przyciskiem „Dodaj folder”: podfoldery i wszystkie pliki, które aplikacja otwiera (od najnowszych
   albo według nazwy), z filtrami i szukaniem. Wstecz z pliku wraca w to samo miejsce listy. Od Androida 11 folder Pobrane wymaga włączenia
   w ustawieniach dostępu do wszystkich plików (`MANAGE_EXTERNAL_STORAGE`); pozostałe foldery wskazuje się w oknie systemowym, bez tej zgody.
@@ -78,7 +84,11 @@ Nieobsługiwane (z jasnym komunikatem i przyciskiem „Otwórz w innej aplikacji
 - [DOMPurify](https://github.com/cure53/DOMPurify) 3.5 (Apache 2.0 / MPL 2.0) – usuwanie skryptów z HTML i e-maili
 - [marked](https://marked.js.org) 18 (MIT) – Markdown
 - [dxf-parser](https://github.com/gdsestimating/dxf-parser) 1.1 (MIT) – odczyt plików DXF
+- [Tesseract.js](https://github.com/naptha/tesseract.js) 7 z polskim modelem (Apache 2.0) – tekst ze zdjęć
+- [@file-viewer/ppt](https://www.npmjs.com/package/@file-viewer/ppt) 1.0 (Apache 2.0) – stare prezentacje PPT
+- [acadrust](https://crates.io/crates/acadrust) 0.7 (MPL 2.0) – odczyt DWG; moduł WebAssembly `lib/dwg/dwg2dxf.wasm` powstaje z `tools/dwg`:
+  `cargo build --release --target wasm32-unknown-unknown`
 
 Pełne teksty licencji: `assets/web/lib/THIRD_PARTY_LICENSES.txt` (w aplikacji: ⋮ → O aplikacji → Licencje).
 
-Własne konwertery: kosztorysy ATH, ODT/ODP, RTF, PPTX, MIME (e-maile), KSeF, e-sprawozdania, XML jako dokument, EPUB, rysowanie DXF.
+Własne konwertery: kosztorysy ATH, ODT/ODP, RTF, PPTX, MIME i MSG (e-maile), KSeF, e-sprawozdania, XML jako dokument, EPUB, rysowanie DXF.
