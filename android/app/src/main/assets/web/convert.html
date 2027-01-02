@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self' blob: data:; media-src 'self' blob: data:; connect-src 'self' blob: data:; worker-src 'self' blob:; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Konwertowanie</title>
+<link rel="stylesheet" href="common.css">
+<style>
+  #main { padding: 14px 16px 30px; }
+  #main > * { max-width: 720px; margin-left: auto; margin-right: auto; }
+  label.name { display: block; font-size: 13px; font-weight: 600; color: var(--muted); }
+  label.name span { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 15px; }
+  label.name input { flex: 1; min-width: 0; height: 48px; padding: 0 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--card); color: var(--text); font: inherit; font-size: 16px; font-weight: 500; }
+  .files { background: var(--card); border: 1px solid var(--border); border-radius: 16px; margin-top: 8px; overflow: hidden; }
+  .files:empty { display: none; }
+  .f { display: flex; align-items: center; gap: 12px; padding: 8px 4px 8px 12px; border-bottom: 1px solid var(--border); }
+  .f:last-child { border-bottom: 0; }
+  .f .t { flex: 1; min-width: 0; }
+  .f .nm { font-size: 15px; font-weight: 500; overflow-wrap: anywhere; }
+  .f .meta { font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+  .f .ibtn { color: var(--muted); }
+  label.name[hidden] { display: none; }
+  .none { text-align: center; color: var(--muted); padding: 26px 12px 8px; line-height: 1.5; }
+  .acts .btn { display: flex; width: 100%; min-height: 52px; justify-content: center; margin-top: 10px; }
+  .btn:disabled { opacity: .45; }
+  .acts .btn.plain { background: none; color: var(--accent); }
+  .files + .acts .btn { margin-top: 10px; }
+  .hint { color: var(--muted); font-size: 14px; line-height: 1.5; margin-top: 12px; margin-bottom: 14px; }
+  .hint.bad { color: var(--text); }
+  h2.sec { font-size: 15px; margin-top: 24px; margin-bottom: 10px; }
+  .seg button { min-width: 0; }
+  .ok { text-align: center; padding: 14px 0 18px; font-size: 17px; }
+  .ok svg { width: 44px; height: 44px; fill: var(--accent); }
+</style>
+</head>
+<body>
+<div class="main" id="main"></div>
+<script src="common.js"></script>
+<script src="fileicons.js"></script>
+<script src="made.js"></script>
+<script src="convert.page.js"></script>
+</body>
+</html>

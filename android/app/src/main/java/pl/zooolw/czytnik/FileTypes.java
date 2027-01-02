@@ -18,8 +18,8 @@ import java.util.zip.ZipInputStream;
  * Rozpoznawanie rodzaju pliku po zawartości (nagłówek, wnętrze archiwum ZIP),
  * a dopiero w drugiej kolejności po rozszerzeniu i typie MIME.
  *
- * Wynik: pdf, docx, odt, sheet, csv, xml, text, image
- * albo nieobsługiwane: doc, ppt, encrypted, zip, rtf, odf, unknown.
+ * Wynik to nazwa przeglądarki (pdf, docx, sheet, image, ath, msg, ppt, dwg…)
+ * albo powód, dla którego pliku nie pokażemy: doc, encrypted, archive, odf, unknown.
  */
 final class FileTypes {
 
@@ -75,6 +75,9 @@ final class FileTypes {
         MIME.put("zip", "application/zip");
         MIME.put("rtf", "application/rtf");
         MIME.put("epub", "application/epub+zip");
+        MIME.put("pps", "application/vnd.ms-powerpoint");
+        MIME.put("msg", "application/vnd.ms-outlook");
+        MIME.put("dwg", "image/vnd.dwg");
         MIME.put("dxf", "image/vnd.dxf");
         MIME.put("heic", "image/heic");
         MIME.put("heif", "image/heif");
@@ -106,12 +109,49 @@ final class FileTypes {
             case "epub": return "application/epub+zip";
             case "pptx": return MIME.get("pptx");
             case "dxf": return "image/vnd.dxf";
+            case "dwg": return "image/vnd.dwg";
+            case "msg": return "application/vnd.ms-outlook";
+            case "ppt": return MIME.get("ppt");
             case "heic": return "image/heic";
             case "odp": return MIME.get("odp");
             case "rtf": return "application/rtf";
             case "image": return "image/*";
             default: return "application/octet-stream";
         }
+    }
+
+    /** Rodzaj pliku po samej nazwie – do listy folderu, bez otwierania plików; null, gdy aplikacja go nie otworzy. */
+    static String byName(String name, String mime) {
+        String e = ext(name);
+        if (isZipPart(name)) return "zip";
+        if (TEXT_EXT.contains(e)) return "text";
+        if (XML_EXT.contains(e)) return "xml";
+        switch (e) {
+            case "pdf": case "zip": case "ath": case "rtf": case "epub": case "dxf": case "dwg": case "msg": case "odt": case "odp": case "csv": return e;
+            case "ott": return "odt";
+            case "tsv": return "csv";
+            case "docx": case "docm": case "dotx": return "docx";
+            case "xlsx": case "xlsm": case "xlsb": case "xltx": case "xls": case "xlt": case "ods": return "sheet";
+            case "pptx": case "ppsx": return "pptx";
+            case "ppt": case "pps": case "pot": return "ppt";
+            case "eml": case "mht": case "mhtml": return "eml";
+            case "md": case "markdown": case "mkd": return "md";
+            case "html": case "htm": case "xhtml": return "html";
+            case "heic": case "heif": return "heic";
+            default:
+        }
+        if (IMAGE_EXT.contains(e)) return "image";
+        // plik bez rozszerzenia, np. pobrany z sieci – decyduje typ podany przez system
+        if (!e.isEmpty() || mime == null) return null;
+        if (mime.equals("application/pdf")) return "pdf";
+        if (mime.equals("application/zip")) return "zip";
+        if (mime.startsWith("image/")) return "image";
+        return mime.startsWith("text/") ? "text" : null;
+    }
+
+    /** Kawałek pociętej paczki: „nazwa.zip.001”. */
+    static boolean isZipPart(String name) {
+        return name != null && name.matches("(?is).+\\.zip\\.\\d{3}");
     }
 
     static String detect(InputStream raw, String name, String mime) throws IOException {
@@ -135,7 +175,7 @@ final class FileTypes {
                 if (brand.matches("hei[cxms]|hev[cxms]|mif1|msf1")) return "heic";
                 if (brand.startsWith("avi")) return "image";
             }
-            if (n >= 6 && head[0] == 'A' && head[1] == 'C' && head[2] == '1' && Character.isDigit(head[3]) && (ext.equals("dwg") || ext.isEmpty())) return "dwg";
+            if (n >= 6 && head[0] == 'A' && head[1] == 'C' && head[2] == '1' && Character.isDigit(head[3]) && Character.isDigit(head[4]) && Character.isDigit(head[5])) return "dwg";
             if (n >= 18 && new String(head, 0, 18, StandardCharsets.US_ASCII).equals("AutoCAD Binary DXF")) return "dxf";
             if ((head[0] & 0xff) == 0xFF && (head[1] & 0xff) == 0xD8 && (head[2] & 0xff) == 0xFF) return "image";
             if ((head[0] & 0xff) == 0x89 && head[1] == 'P' && head[2] == 'N' && head[3] == 'G') return "image";
@@ -157,6 +197,8 @@ final class FileTypes {
         if (ext.equals("md") || ext.equals("markdown") || ext.equals("mkd") || m.equals("text/markdown") || m.equals("text/x-markdown")) return "md";
         if (ext.equals("html") || ext.equals("htm") || ext.equals("xhtml")) return "html";
         String start = textStart(head, n);
+        // kosztorys (Norma, SEKO Prix i inne programy) – poznawany po nagłówku, nie po nazwie
+        if (start.startsWith("[KOSZTORYS ATHENASOFT]")) return "ath";
         String low = start.toLowerCase(Locale.ROOT);
         if (low.startsWith("<!doctype html") || low.startsWith("<html")) return "html";
         if (low.matches("(?s)0\\s*\\r?\\nsection\\s*\\r?\\n\\s*2\\s*\\r?\\n.*")) return "dxf";
@@ -187,6 +229,7 @@ final class FileTypes {
                 if (m.contains("excel")) return "sheet";
                 if (m.contains("msword")) return "doc";
                 if (m.contains("powerpoint")) return "ppt";
+                if (m.contains("outlook")) return "msg";
                 if (m.contains("openxmlformats")) return "encrypted";
                 return "unknown";
         }

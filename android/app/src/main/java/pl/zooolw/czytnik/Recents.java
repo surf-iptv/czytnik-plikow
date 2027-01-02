@@ -164,6 +164,12 @@ final class Recents {
         }
     }
 
+    /** Czy któryś plik z listy leży w tym folderze (drzewie dokumentów). */
+    synchronized boolean usesTree(String tree) {
+        for (Item x : items) if (x.uri != null && x.uri.startsWith(tree + "/document/")) return true;
+        return false;
+    }
+
     private Item findByUriUnlocked(String uri, Item except) {
         for (Item x : items) if (x != except && uri.equals(x.uri)) return x;
         return null;

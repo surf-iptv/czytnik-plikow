@@ -6,7 +6,11 @@
   let fitZ = 1;
   const zp = new ZoomPane(main, box, { min: 0.05, max: 12, fit: () => fitZ });
 
-  UI.bar({ menu: [] });
+  const readText = () => (Bridge ? Bridge.scanText(true) : UI.toast('Odczyt tekstu działa w aplikacji'));
+  UI.bar({
+    actions: [{ icon: 'text', label: 'Odczytaj tekst', onClick: readText }],
+    menu: [{ icon: 'text', label: 'Odczytaj tekst ze zdjęcia', onClick: readText }],
+  });
   UI.loading('Otwieranie obrazu…');
 
   function layout() {

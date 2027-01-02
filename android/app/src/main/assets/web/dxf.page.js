@@ -34,6 +34,8 @@
   const shown = (c) => (light && (c === WHITE || c === 0xfefefe) ? '#000000' : !light && c === 0x000000 ? '#ffffff' : hex(c));
 
   /* ---------- odczyt pliku ---------- */
+  const isDwg = FILE.type === 'dwg';
+  let dwgVer = '';
   let rawBuf = null, encUsed = 'utf-8';
   function decode(buf, forced) {
     const u8 = new Uint8Array(buf);
@@ -51,6 +53,23 @@
     try { text = new TextDecoder(enc, { fatal: enc === 'utf-8' }).decode(u8); } catch (e) { enc = 'windows-1250'; text = new TextDecoder(enc).decode(u8); }
     encUsed = enc;
     return { text, ver, cp };
+  }
+
+  /** DWG zamieniamy na DXF w osobnym wątku – dalej wszystko działa jak dla DXF. */
+  async function dwgToDxf(data) {
+    const get = async (path) => { const r = await fetch(path); if (!r.ok) throw new Error('Brak pliku ' + path); return r; };
+    const code = await (await get('dwgworker.js')).blob(), wasm = await (await get('lib/dwg/dwg2dxf.wasm')).arrayBuffer();
+    const url = URL.createObjectURL(code), w = new Worker(url);
+    try {
+      return await new Promise((resolve, reject) => {
+        w.onmessage = ({ data: r }) => (r.dxf ? resolve(r.dxf) : reject(new Error('DWG: ' + r.error)));
+        w.onerror = (e) => reject(new Error('DWG: ' + e.message));
+        w.postMessage({ wasm, data }, [wasm, data]);
+      });
+    } finally {
+      w.terminate();
+      URL.revokeObjectURL(url);
+    }
   }
 
   /* ---------- spłaszczanie obiektów do linii (w układzie rysunku) ---------- */
@@ -150,6 +169,9 @@
       const layer = layerOf(e, parentLayer);
       if (layer === 'Defpoints') return;
       const color = colorOf(e, layer, parentColor);
+      // obiekt narysowany „od spodu” (oś Z w dół, np. po odbiciu lustrzanym) ma odwróconą oś X; linie i MTEXT są zawsze w układzie rysunku
+      const z = e.extrusionDirectionZ != null ? e.extrusionDirectionZ : e.extrusionDirection ? e.extrusionDirection.z : 1;
+      if (z < -0.99 && !['LINE', 'MTEXT', 'ELLIPSE', 'SPLINE', '3DFACE', 'DIMENSION'].includes(e.type)) M = mul(M, [-1, 0, 0, 1, 0, 0]);
       const S = (pts, closed) => { if (pts.length >= 4) { strokes.push({ layer, color, pts, closed }); touch(layer); } };
       switch (e.type) {
         case 'LINE': if (e.vertices && e.vertices.length >= 2) S([...ap(M, e.vertices[0].x, e.vertices[0].y), ...ap(M, e.vertices[1].x, e.vertices[1].y)]); break;
@@ -243,7 +265,7 @@
     const grow = (x, y) => { if (!isFinite(x) || !isFinite(y)) return; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; };
     for (const s of strokes) for (let i = 0; i < s.pts.length; i += 2) grow(s.pts[i], s.pts[i + 1]);
     for (const f of fills) for (let i = 0; i < f.pts.length; i += 2) grow(f.pts[i], f.pts[i + 1]);
-    for (const t of texts) grow(t.x, t.y);
+    for (const t of texts) { grow(t.x - t.h, t.y - t.h); grow(t.x + t.h, t.y + t.h); }
     ext = isFinite(x0) ? { x0, y0, x1, y1 } : { x0: 0, y0: 0, x1: 100, y1: 100 };
     buildPaths();
   }
@@ -476,7 +498,7 @@
     if (!dxf) return [];
     const hd = dxf.header || {};
     const w = ext.x1 - ext.x0, hh = ext.y1 - ext.y0;
-    return [['Wersja', hd.$ACADVER || '—'], ['Kodowanie', encodingLabel(encUsed)], ['Jednostki', UNITS[hd.$INSUNITS] || 'nieokreślone'], ['Warstwy', String([...layers.values()].filter((l) => l.count).length)],
+    return [['Wersja', dwgVer || hd.$ACADVER || '—'], ['Kodowanie', encodingLabel(encUsed)], ['Jednostki', UNITS[hd.$INSUNITS] || 'nieokreślone'], ['Warstwy', String([...layers.values()].filter((l) => l.count).length)],
       ['Obiekty', String(strokes.length + fills.length + texts.length)], ['Zakres', `${w.toLocaleString('pl-PL', { maximumFractionDigits: 1 })} × ${hh.toLocaleString('pl-PL', { maximumFractionDigits: 1 })}`]];
   };
 
@@ -484,10 +506,14 @@
     UI.loading('Otwieranie rysunku…');
     document.body.classList.toggle('light', light);
     try {
-      const raw = await UI.fetchFile();
-      rawBuf = raw;
+      let raw = await UI.fetchFile();
       UI.loading('Czytam rysunek…');
       await new Promise((r) => setTimeout(r, 20));
+      if (isDwg) {
+        dwgVer = new TextDecoder('latin1').decode(new Uint8Array(raw, 0, 6));
+        raw = await dwgToDxf(raw);
+      }
+      rawBuf = raw;
       const { text } = decode(raw);
       dxf = new DxfParser().parseSync(text);
       if (!dxf) throw new Error('Nie udało się odczytać pliku DXF');
@@ -496,12 +522,13 @@
       fitView();
       const n = strokes.length + fills.length + texts.length;
       const un = UNITS[(dxf.header || {}).$INSUNITS];
-      UI.setSub(`Rysunek DXF · ${n.toLocaleString('pl-PL')} ${plPlural(n, 'obiekt', 'obiekty', 'obiektów')}${un ? ' · ' + un : ''}`);
+      UI.setSub(`Rysunek ${isDwg ? 'DWG' : 'DXF'} · ${n.toLocaleString('pl-PL')} ${plPlural(n, 'obiekt', 'obiekty', 'obiektów')}${un ? ' · ' + un : ''}`);
       if (n) UI.printer = printDrawing;
       if (!n) UI.toast('Rysunek nie zawiera obsługiwanych obiektów');
     } catch (e) {
       console.error(e);
       if (String(e.message) === 'BINARY') UI.fail('Binarny DXF', 'Ten plik DXF jest zapisany w wersji binarnej. Zapisz go w programie CAD jako DXF tekstowy (ASCII).');
+      else if (isDwg) UI.fail('Nie udało się otworzyć rysunku', 'Ten plik DWG jest uszkodzony albo zapisany w nietypowej wersji. Zapisz go w programie CAD jako DXF – czytnik też go pokaże. (' + String(e && e.message || e) + ')');
       else UI.fail('Nie udało się otworzyć rysunku', String(e && e.message || e));
     }
   })();

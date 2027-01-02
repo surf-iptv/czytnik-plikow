@@ -14,8 +14,7 @@ const scroller = document.getElementById('main');
 const content = document.getElementById('content');
 const tabsEl = document.getElementById('tabs');
 const info = document.getElementById('cellinfo');
-document.getElementById('ciClose').innerHTML = icon('close');
-document.getElementById('ciClose').onclick = () => selectCell(null);
+document.getElementById('ciTxt').onclick = () => { if (selTd) info.classList.toggle('open'); };
 
 const CHUNK = 250;
 const isCsv = FILE.type === 'csv';
@@ -67,24 +66,6 @@ const hasValue = (c) => c && ((c.v !== undefined && c.v !== null && c.v !== '') 
 const colName = (c) => XLSX.utils.encode_col(c);
 
 /* ---------- wczytanie skoroszytu ---------- */
-function detectSep(text) {
-  const lines = text.split(/\r?\n/).filter((l) => l.trim()).slice(0, 30);
-  let best = ',', bestScore = -1;
-  for (const sep of [';', ',', '\t', '|']) {
-    const counts = lines.map((l) => {
-      let n = 0, q = false;
-      for (const ch of l) { if (ch === '"') q = !q; else if (ch === sep && !q) n++; }
-      return n;
-    });
-    const freq = {};
-    for (const n of counts) if (n > 0) freq[n] = (freq[n] || 0) + 1;
-    const top = Object.entries(freq).sort((a, b) => b[1] - a[1])[0];
-    const score = top ? top[1] * 100 + Number(top[0]) : 0;
-    if (score > bestScore) { bestScore = score; best = sep; }
-  }
-  return best;
-}
-
 function loadCsv() {
   const { text, enc } = decodeText(raw, csvEnc);
   csvEnc = enc;
@@ -280,9 +261,12 @@ let selTd = null;
 function selectCell(td) {
   if (selTd) selTd.classList.remove('sel');
   selTd = td;
+  info.classList.remove('open');
+  document.getElementById('ciTxt').classList.toggle('hint', !td);
   if (!td) {
-    info.hidden = true;
-    document.body.style.setProperty('--info-h', '0px');
+    document.getElementById('ciAddr').textContent = '–';
+    document.getElementById('ciF').textContent = '';
+    document.getElementById('ciVal').textContent = 'Dotknij komórki, aby zobaczyć całą treść';
     return;
   }
   td.classList.add('sel');
@@ -294,8 +278,6 @@ function selectCell(td) {
   document.getElementById('ciVal').textContent = cellText(cell) || '(pusta)';
   showFormulas = saved;
   document.getElementById('ciF').textContent = cell && cell.f ? '=' + cell.f : '';
-  info.hidden = false;
-  document.body.style.setProperty('--info-h', info.offsetHeight + 'px');
 }
 
 window.onBackExtra = () => { if (selTd) { selectCell(null); return true; } return false; };

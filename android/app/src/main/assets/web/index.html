@@ -6,49 +6,46 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>Czytnik plików</title>
 <link rel="stylesheet" href="common.css">
+<link rel="stylesheet" href="files.css">
 <style>
-  #main { padding: 16px 14px 30px; }
-  .hero {
-    background: var(--card); border-radius: 18px; padding: 22px 18px 20px;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, .08); text-align: center;
+  #main { padding: 8px 16px 24px; }
+  #main > * { max-width: 720px; margin-left: auto; margin-right: auto; }
+  #openBtn, .two .btn { display: flex; width: 100%; min-height: 54px; justify-content: center; font-size: 16.5px; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+  .two .btn { flex: 1; min-width: 0; padding: 0 8px; font-size: 15.5px; }
+  #openBtn svg, .two svg { width: 24px; height: 24px; }
+  .folders { display: flex; gap: 8px; overflow-x: auto; margin-top: 10px; scrollbar-width: none; }
+  .folders::-webkit-scrollbar { display: none; }
+  .folders button {
+    flex: none; display: flex; align-items: center; gap: 9px; max-width: 220px; min-height: 52px; padding: 0 16px 0 13px;
+    border: 1px solid var(--border); border-radius: 16px; background: var(--card); font-size: 15px; font-weight: 600;
   }
-  .hero .btn { width: 100%; justify-content: center; padding: 15px 20px; font-size: 16.5px; border-radius: 14px; }
-  .hero .btn svg { width: 24px; height: 24px; }
-  .formats { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin-top: 14px; }
-  .formats span { font-size: 11.5px; font-weight: 700; letter-spacing: .3px; padding: 4px 8px; border-radius: 6px; color: #fff; }
-  h2.sec { font-size: 13px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .6px; margin: 24px 4px 8px; display: flex; align-items: center; }
-  h2.sec .n { margin-left: 6px; font-weight: 500; }
-  .recent { background: var(--card); border-radius: 16px; overflow: hidden; box-shadow: 0 1px 3px rgba(0, 0, 0, .08); }
-  .row { display: flex; align-items: center; gap: 12px; padding: 10px 4px 10px 12px; border-bottom: 1px solid var(--border); }
-  .row:last-child { border-bottom: 0; }
-  .row:active { background: var(--accent-soft); }
-  .badge {
-    flex: none; width: 42px; height: 50px; border-radius: 6px 12px 6px 6px; color: #fff;
-    display: grid; place-items: end center; padding-bottom: 7px;
-    font-size: 10.5px; font-weight: 800; letter-spacing: .2px; position: relative;
-  }
-  .badge::before { content: ""; position: absolute; top: 0; right: 0; width: 12px; height: 12px; background: rgba(255, 255, 255, .35); border-radius: 0 12px 0 6px; }
-  .row .t { flex: 1; min-width: 0; }
-  .row .nm { font-size: 15.5px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .row .meta { font-size: 13px; color: var(--muted); margin-top: 2px; }
-  .row .ibtn { color: var(--muted); }
-  .row .ibtn svg { width: 20px; height: 20px; }
-  .empty { color: var(--muted); font-size: 14.5px; line-height: 1.5; padding: 18px 16px; background: var(--card); border-radius: 16px; }
-  .ver { text-align: center; color: var(--muted); font-size: 12px; margin-top: 26px; opacity: .7; }
+  .folders span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .folders svg { flex: none; width: 24px; height: 24px; fill: #e9b949; }
+  .folders .add { color: var(--accent); }
+  .folders .add svg { fill: currentColor; }
+  h2.sec { font-size: 18px; font-weight: 700; margin-top: 22px; margin-bottom: 0; }
+  .foot { text-align: center; color: var(--muted); font-size: 13px; margin-top: 26px; }
+  .foot svg { width: 16px; height: 16px; fill: currentColor; vertical-align: -3px; margin-right: 6px; }
+  .ver { text-align: center; color: var(--muted); font-size: 12px; margin-top: 6px; }
   .lic { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.45 ui-monospace, monospace; }
 </style>
 </head>
 <body>
 <div class="main" id="main">
-  <div class="hero">
-    <button class="btn" id="openBtn"></button>
-    <div class="formats" id="formats"></div>
-  </div>
-  <h2 class="sec">Ostatnio otwierane <span class="n" id="cnt"></span></h2>
+  <button class="btn" id="openBtn"></button>
+  <div class="two"><button class="btn ghost" id="scanBtn"></button><button class="btn ghost" id="textBtn"></button><button class="btn ghost" id="packBtn"></button><button class="btn ghost" id="convBtn"></button></div>
+  <h2 class="sec">Foldery</h2>
+  <div class="folders" id="folders" role="group" aria-label="Foldery"></div>
+  <h2 class="sec">Ostatnio otwierane</h2>
+  <div class="chips" id="chips" role="group" aria-label="Rodzaj plików"></div>
   <div id="list"></div>
+  <div class="foot" id="foot"></div>
   <div class="ver" id="ver"></div>
 </div>
 <script src="common.js"></script>
+<script src="fileicons.js"></script>
+<script src="files.js"></script>
 <script src="index.page.js"></script>
 </body>
 </html>

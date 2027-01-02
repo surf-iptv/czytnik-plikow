@@ -16,25 +16,29 @@
   #viewer {
     --page-margin: 8px auto 0;
     --page-border: 0px solid transparent;
-    padding-bottom: 12px;
+    padding-bottom: 92px; /* miejsce na pływający pasek */
   }
-  .pdfViewer .page { box-shadow: 0 1px 4px rgba(0, 0, 0, .28); background: #fff; }
+  .pdfViewer .page { box-shadow: 0 0 0 1px var(--border); background: #fff; }
   .pdfViewer .page .loadingIcon::after { display: none; }
   /* pływający numer strony przy przewijaniu */
   #pageBadge {
-    position: fixed; right: 12px; bottom: 16px; z-index: 40;
-    background: rgba(21, 35, 59, .86); color: #fff;
+    position: fixed; right: 12px; top: 50%; z-index: 40;
+    background: var(--dock); color: #fff;
     font-size: 13.5px; padding: 6px 12px; border-radius: 16px;
     opacity: 0; transition: opacity .25s; pointer-events: none;
   }
   #pageBadge.show { opacity: 1; }
+  @media print { .dock, #pageBadge { display: none !important; } }
   .toc-item { padding-left: calc(var(--lvl) * 16px + 4px) !important; }
 </style>
 </head>
 <body>
 <div id="viewerContainer"><div id="viewer" class="pdfViewer"></div></div>
 <div id="pageBadge"></div>
+<div id="dock" class="dock" role="toolbar" aria-label="Widok strony" hidden></div>
 <script src="common.js"></script>
+<script src="fileicons.js"></script>
+<script src="imagepdf.js"></script>
 <script type="module" src="pdfview.js"></script>
 </body>
 </html>

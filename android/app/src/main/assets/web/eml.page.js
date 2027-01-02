@@ -3,16 +3,6 @@
   const main = document.getElementById('main');
   const box = document.getElementById('box');
   const isWebArchive = /\.(mht|mhtml)$/i.test(FILE.name);
-  const COLORS = { pdf: '#e0483b', doc: '#2b67d1', xls: '#1e9a57', img: '#8b5cf6', zip: '#a0702a', other: '#8a93a3' };
-  const kindOf = (n) => {
-    const x = (n.split('.').pop() || '').toLowerCase();
-    if (x === 'pdf') return 'pdf';
-    if (/^(docx?|odt|rtf|txt)$/.test(x)) return 'doc';
-    if (/^(xlsx?|xlsm|ods|csv)$/.test(x)) return 'xls';
-    if (/^(jpe?g|png|gif|webp|heic|bmp)$/.test(x)) return 'img';
-    if (/^(zip|rar|7z)$/.test(x)) return 'zip';
-    return 'other';
-  };
   let search = null, finder = null, showHtml = true, msg = null, info = null;
   const zp = new ZoomPane(main, box, { min: 0.5, max: 4, fit: () => 1 });
 
@@ -63,6 +53,7 @@
     const rows = [];
     if (get('to')) rows.push(['Do', Mime.addressList(H.get('to'))]);
     if (get('cc')) rows.push(['DW', Mime.addressList(H.get('cc'))]);
+    if (get('bcc')) rows.push(['UDW', Mime.addressList(H.get('bcc'))]);
     if (get('reply-to')) rows.push(['Odpowiedz', Mime.addressList(H.get('reply-to'))]);
     if (get('date')) {
       const d = new Date(get('date'));
@@ -80,10 +71,9 @@
       const atts = h('div', { class: 'atts' });
       for (const a of info.attachments) {
         const name = a.part.type === 'message/rfc822' && !/\.eml$/i.test(a.name) ? a.name + '.eml' : a.name;
-        const k = kindOf(name);
         const size = a.part.body ? a.part.body.length : 0;
         atts.append(h('button', { class: 'att', onclick: () => UI.openBytes(name, a.part.body || new Uint8Array(0), 'Załącznik z ' + FILE.name) },
-          h('span', { class: 'ico', style: `background:${COLORS[k]}`, text: ((name.split('.').pop() || '?').toUpperCase()).slice(0, 4) }),
+          fileIcon(name),
           h('span', null, h('div', { class: 'nm', text: name }), h('div', { class: 'sz', text: UI.formatSize(size) }))));
       }
       box.append(atts);
@@ -134,8 +124,13 @@
     UI.loading('Otwieranie wiadomości…');
     try {
       const buf = new Uint8Array(await UI.fetchFile());
-      msg = Mime.parse(buf);
-      info = Mime.analyse(msg);
+      if (FILE.type === 'msg') {
+        for (const s of ['lib/xlsx.full.min.js', 'rtf.js', 'msg.js']) await UI.script(s);
+        ({ msg, info } = await Msg.parse(buf));
+      } else {
+        msg = Mime.parse(buf);
+        info = Mime.analyse(msg);
+      }
       render();
       UI.printer = () => ({ margins: [15, 15, 15, 15] });
       UI.done();

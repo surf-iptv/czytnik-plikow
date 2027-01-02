@@ -7,7 +7,7 @@
 
 const main = document.getElementById('main');
 const box = document.getElementById('box');
-const tabs = document.getElementById('tabs2');
+const tabs = document.querySelector('#tabs2 .seg');
 const zp = new ZoomPane(main, box, { min: 0.5, max: 4, fit: () => 1 });
 const search = new DomSearch(box, main);
 
@@ -147,7 +147,7 @@ function setView(v) {
   else if (v === 'text') showText();
   else showTree();
   const first = special ? 'special' : 'doc';
-  [...tabs.children].forEach((b) => b.classList.toggle('on', b.dataset.v === v || (v === 'text' && b.dataset.v === 'tree') ||
+  [...tabs.children].forEach((b) => b.classList.toggle('on', b.dataset.v === v ||
     (v === 'doc' && b.dataset.v === first)));
 }
 tabs.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) setView(b.dataset.v); });
@@ -201,11 +201,12 @@ function load(forcedEnc) {
   }
   special = null;
   if (Ksef.detect(xmlDoc)) {
+    KsefSeen.add(FILE.name, FILE.size);
     special = { kind: 'ksef', tab: 'Faktura', menu: 'Widok faktury', find: 'Szukaj na fakturze', render: (d, b) => Ksef.render(d, b), info: () => Ksef.info(xmlDoc) };
   } else if (SprFin.detect(xmlDoc)) {
     special = { kind: 'sf', tab: 'Sprawozdanie', menu: 'Widok sprawozdania', find: 'Szukaj w sprawozdaniu', render: (d, b) => SprFin.render(d, b), info: () => SprFin.info(xmlDoc) };
   }
-  tabs.hidden = false;
+  tabs.parentNode.hidden = false;
   document.body.classList.add('has-tabs');
   tabs.children[0].dataset.v = special ? 'special' : 'doc';
   tabs.children[0].textContent = special ? special.tab : 'Dokument';
